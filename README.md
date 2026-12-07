@@ -338,7 +338,7 @@ Orders record who placed them (`placed_by`: user or autopilot).
 | SnapTrade | Retail brokerages (Schwab, Fidelity, Robinhood, IBKR, …) | `SNAPTRADE_CLIENT_ID`, `SNAPTRADE_CONSUMER_KEY` | none |
 | Coinbase (OAuth) | Crypto and cash held at Coinbase | `COINBASE_CLIENT_ID`, `COINBASE_CLIENT_SECRET` | none; redirect URI `/api/connections/oauth/coinbase/callback` |
 | Web3 wallets (watch-only) | Any public address on Bitcoin, Ethereum, Base, Arbitrum, Optimism, Polygon, BNB Chain and Solana | none (public endpoints; optional `WEB3_*_RPC`, `WEB3_BITCOIN_API`) | none |
-| Demo institutions | Six simulated banks and a brokerage | enabled with the `sandbox` rail | none |
+| Demo institutions | Six simulated banks and a brokerage | on with the `sandbox` rail; `DEMO_INSTITUTIONS=false` hides them | none |
 
 How it works:
 
@@ -349,6 +349,17 @@ How it works:
 - **Disconnect** revokes access at the provider (best effort) and deletes the stored token and accounts.
 
 Each provider needs its own operator agreement and keys, and production access usually needs the provider's review. The provider cards in the app tell admins which variables to set.
+
+**Replacing the demo institutions with real ones:**
+
+1. **Sign up with the providers for your customers' countries.** For Kenya and Nigeria that is Mono. Salt Edge covers few African banks. Web3 wallets need no keys and are already real.
+2. **Put the keys on the server**, then run `install.sh` again. The provider's card changes from "Not set up" to "Connect".
+   - **Secrets** (`*_SECRET`, `*_SECRET_KEY`, `*_CONSUMER_KEY`): create each one in Parameter Store under `PARAM_PREFIX` as a SecureString, for example `/aurex/prod/MONO_SECRET_KEY`. Or add them to `deploy/server/.env`.
+   - **IDs** (`PLAID_CLIENT_ID`, `SALTEDGE_APP_ID`, `SNAPTRADE_CLIENT_ID`, `COINBASE_CLIENT_ID`) and settings such as `PLAID_ENV=production`: add them to `deploy/server/.env`.
+3. **Register the webhook and redirect URLs** from the table above in the provider's dashboard.
+4. **Turn the demo banks off.** Add `DEMO_INSTITUTIONS=false` to `deploy/server/.env` and run `install.sh` again. Taking `sandbox` out of `PAYMENT_RAILS` (real money only) turns them off too.
+   - Demo banks that customers already linked stay listed, marked "Needs attention", until they disconnect them.
+   - Their made-up balances stop counting in net worth straight away.
 
 Coinbase links with OAuth. The `state` carries the link id plus a nonce, and only the nonce's hash is stored and checked. Refresh tokens are single-use, so each one is saved the moment it rotates and syncs never run twice at once. Crypto is valued in USD with Coinbase's public rates so it counts toward net worth.
 

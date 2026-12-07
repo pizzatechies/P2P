@@ -9,6 +9,7 @@ import { convertMinor, getRates, midRate } from "../fx.js";
 import { audit, getUserRow } from "../users.js";
 import { CURRENCIES } from "../../lib/money.js";
 import { getAggregator } from "./registry.js";
+import { DEMO_OFF_MESSAGE } from "./sandbox.js";
 import { CHAIN_LABEL, parseAddress, shortAddress } from "./web3.js";
 import { ConnectorError, type AccountSnapshot, type CompletedLink, type LinkedRow, type PendingLink } from "./types.js";
 
@@ -264,6 +265,10 @@ export async function overview(ctx: Ctx, userId: string) {
     balance: number | null; available: number | null; value_usd: number | null; updated_at: string;
   }>(ctx.db, "SELECT * FROM linked_accounts WHERE user_id = ? ORDER BY name", userId);
 
+  // Demo banks' made-up balances stop counting once demo institutions are turned off; the link stays
+  // listed, flagged, so the customer can disconnect it.
+  const retired = new Set(ctx.config.demoInstitutions ? [] : conns.filter((c) => c.provider === "sandbox").map((c) => c.id));
+
   // Net worth in the user's main currency, at mid-market rates (informational).
   const rates = await getRates(ctx);
   const base = user.default_currency;
@@ -277,7 +282,7 @@ export async function overview(ctx: Ctx, userId: string) {
     return (sign * converted) / 10 ** CURRENCIES[base].decimals;
   };
   for (const a of accounts) {
-    if (a.balance === null || !a.currency) continue;
+    if (a.balance === null || !a.currency || retired.has(a.connection_id)) continue;
     totals.set(a.currency, (totals.get(a.currency) ?? 0) + a.balance);
     if (!CURRENCIES[base]) unconverted++;
     else if (rates.rates[a.currency] && CURRENCIES[a.currency]) netWorth += toBase(a.balance, a.currency);
@@ -297,16 +302,16 @@ export async function overview(ctx: Ctx, userId: string) {
         id: c.id,
         provider: c.provider,
         providerName: getAggregator(c.provider)?.info.name ?? c.provider,
-        status: c.status,
+        status: retired.has(c.id) ? "error" : c.status,
         institution: c.institution,
         country: c.country,
-        error: c.error,
+        error: retired.has(c.id) ? DEMO_OFF_MESSAGE : c.error,
         lastSyncedAt: c.last_synced_at,
         createdAt: c.created_at,
         /** Web3 wallets: the network family and a shortened address. */
         wallet: c.provider === "web3" ? (({ chain, display }) => ({ chain, network: CHAIN_LABEL[chain as keyof typeof CHAIN_LABEL] ?? chain, address: display }))(JSON.parse(c.meta)) : null,
         accounts: accounts
-          .filter((a) => a.connection_id === c.id)
+          .filter((a) => a.connection_id === c.id && !retired.has(c.id))
           .map((a) => ({
             id: a.id,
             name: a.name,

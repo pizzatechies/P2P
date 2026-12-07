@@ -46,7 +46,7 @@ export function connectionRoutes(ctx: Ctx) {
   });
 
   r.get("/sandbox/banks", (_req, res) => {
-    if (!sandboxAggregator.configured(ctx)) throw notFound("Demo institutions are only available in sandbox mode");
+    if (!sandboxAggregator.configured(ctx)) throw notFound("Demo institutions are turned off on this server");
     res.json({ banks: DEMO_BANKS.map(({ id, name, country, currency, accounts }) => ({ id, name, country, currency, accounts: accounts.length })) });
   });
 

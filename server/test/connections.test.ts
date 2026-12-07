@@ -86,6 +86,35 @@ describe("connections hub", () => {
     expect(removed.body.connections).toHaveLength(0);
   });
 
+  it("hides the demo banks when DEMO_INSTITUTIONS=false, and stops counting ones already linked", async () => {
+    const { app, ctx } = makeApp();
+    const A = api((await signup(app, "demooff")).agent);
+    const start = await A.post("/api/connections/sandbox/start");
+    await A.post(`/api/connections/links/${start.body.linkId}/complete`, { params: { sandbox_bank: "kenya", sandbox_consent: "granted" } });
+    expect((await A.get("/api/connections")).body.netWorth).toBeGreaterThan(0);
+
+    // Turned off on a running test-money server (as after editing .env and restarting).
+    ctx.config.demoInstitutions = false;
+    const providers = (await A.get("/api/connections/providers")).body.providers.map((p: { id: string }) => p.id);
+    expect(providers).not.toContain("sandbox");
+    expect((await A.post("/api/connections/sandbox/start")).body.error.code).toBe("provider_not_configured");
+    expect((await A.get("/api/connections/sandbox/banks")).status).toBe(404);
+
+    const ov = (await A.get("/api/connections")).body;
+    expect(ov.netWorth).toBe(0);
+    expect(ov.totals).toEqual([]);
+    expect(ov.connections[0]).toMatchObject({ provider: "sandbox", status: "error", accounts: [] });
+    expect(ov.connections[0].error).toMatch(/turned off/);
+    expect((await A.post(`/api/connections/${ov.connections[0].id}/sync`)).status).toBe(422);
+    expect((await A.del(`/api/connections/${ov.connections[0].id}`)).body.connections).toHaveLength(0);
+
+    // The setting only ever hides them: they never appear on a real-money server.
+    expect(makeApp({ DEMO_INSTITUTIONS: "false" }).ctx.config.demoInstitutions).toBe(false);
+    expect(makeApp({ DEMO_INSTITUTIONS: "" }).ctx.config.demoInstitutions).toBe(true);
+    expect(makeApp({ PAYMENT_RAILS: "sandbox,flutterwave", FLUTTERWAVE_SECRET_KEY: "k", DEMO_INSTITUTIONS: "true" }).ctx.config.demoInstitutions).toBe(true);
+    expect(makeApp({ PAYMENT_RAILS: "flutterwave", FLUTTERWAVE_SECRET_KEY: "k", CARD_ISSUING: "false", DEMO_INSTITUTIONS: "true" }).ctx.config.demoInstitutions).toBe(false);
+  });
+
   it("keeps other users out of a connection", async () => {
     const { app } = makeApp();
     const a = await signup(app, "owner");

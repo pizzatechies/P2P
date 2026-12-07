@@ -3,8 +3,11 @@ import type { Aggregator, AccountSnapshot } from "./types.js";
 
 /**
  * Built-in demo institution so the whole connect -> consent -> sync flow works (and can be tested)
- * before any aggregator keys exist. Only enabled while the app runs in sandbox mode.
+ * before any aggregator keys exist. Only on a test-money server (the sandbox rail), and DEMO_INSTITUTIONS=false
+ * hides it there too.
  */
+export const DEMO_OFF_MESSAGE = "Demo banks are turned off on this server. Disconnect this one; its balances no longer count.";
+
 export const DEMO_BANKS: { id: string; name: string; country: string; currency: string; accounts: AccountSnapshot[] }[] = [
   {
     id: "zambia", name: "Demo Bank Zambia", country: "ZM", currency: "ZMW",
@@ -55,10 +58,10 @@ export const sandboxAggregator: Aggregator = {
     regions: ["Demo"],
     countries: [],
     capabilities: ["balances"],
-    description: "Simulated institutions with test balances. Only available while Aurex runs in sandbox mode.",
+    description: "Simulated institutions with test balances, for trying the flow on a test-money server.",
     envKeys: [],
   },
-  configured: (ctx) => ctx.config.rails.includes("sandbox"),
+  configured: (ctx) => ctx.config.demoInstitutions,
   async start(ctx, _user, link, returnUrl) {
     const url = new URL("/connect/sandbox", ctx.config.APP_URL);
     url.searchParams.set("link", link.id);
@@ -71,7 +74,8 @@ export const sandboxAggregator: Aggregator = {
     if (!bank || params.sandbox_consent !== "granted") throw badRequest("Pick a demo institution and allow access");
     return { externalId: `demo-${bank.id}`, institution: bank.name, country: bank.country, meta: { bank: bank.id } };
   },
-  async accounts(_ctx, _user, conn) {
+  async accounts(ctx, _user, conn) {
+    if (!ctx.config.demoInstitutions) throw unprocessable("provider_not_configured", DEMO_OFF_MESSAGE);
     const id = (JSON.parse(conn.meta) as { bank?: string }).bank;
     return DEMO_BANKS.find((b) => b.id === id)?.accounts ?? [];
   },

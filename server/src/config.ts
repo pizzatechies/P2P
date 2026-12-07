@@ -329,6 +329,8 @@ const EnvSchema = z.object({
   AUTOPILOT_MIN_INTERVAL_MIN: z.coerce.number().int().min(1).max(1440).default(5),
 
   // ---- Connections to outside institutions (aggregators). Each is off until its keys are set. ----
+  /** The built-in demo banks in Connections. Only on a test-money server (the sandbox rail); "false" hides them there too. */
+  DEMO_INSTITUTIONS: z.preprocess((v) => (v === "" ? undefined : v), bool.optional()),
   PLAID_CLIENT_ID: optionalString,
   PLAID_SECRET: optionalString,
   /** sandbox | production */
@@ -457,6 +459,8 @@ export interface Config extends Env {
   cardIssuer: "stripe" | "sandbox" | "bitnob" | null;
   cardMinKycLevel: number;
   escrowMinKycLevel: number;
+  /** The demo banks in Connections are offered (test-money servers only). */
+  demoInstitutions: boolean;
   cryptoData: "coinbase" | "simulated";
   stockDirectory: "nasdaq" | "builtin";
 }
@@ -576,6 +580,7 @@ export function loadConfig(source: NodeJS.ProcessEnv = process.env): Config {
     ),
     cardIssuer,
     escrowMinKycLevel: env.ESCROW_MIN_KYC_LEVEL ?? (rails.every((r) => r === "sandbox") ? 0 : 1),
+    demoInstitutions: rails.includes("sandbox") && (env.DEMO_INSTITUTIONS ?? true),
     cardMinKycLevel: env.CARD_MIN_KYC_LEVEL ?? (cardIssuer === "sandbox" ? 0 : 2),
     previousMasterKeys: list(env.MASTER_KEY_PREVIOUS).map((k) => createHash("sha256").update(k).digest()),
     allowedOrigins: new Set([new URL(env.APP_URL).origin, ...list(env.ALLOWED_ORIGINS).map((o) => new URL(o).origin)]),
