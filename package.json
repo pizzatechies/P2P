@@ -23,7 +23,7 @@
   },
   "overrides": {
     "@stripe/terminal-js": {
-      "ws": "6.2.6"
+      "ws": "6.2.7"
     }
   }
 }
