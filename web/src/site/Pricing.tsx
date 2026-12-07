@@ -7,7 +7,7 @@ const pctOrFree = (bps: number) => (bps === 0 ? "Free" : `${(bps / 100).toFixed(
 export function PricingPage() {
   usePageTitle("Pricing");
   const { meta } = useAuth();
-  const fees: { p2pBps: number; fxSpreadBps: number; withdrawalBps: number; merchantBps?: number } = meta?.fees ?? { p2pBps: 0, fxSpreadBps: 50, withdrawalBps: 0 };
+  const fees: { p2pBps: number; fxSpreadBps: number; withdrawalBps: number; merchantBps?: number; escrowBps?: number | null } = meta?.fees ?? { p2pBps: 0, fxSpreadBps: 50, withdrawalBps: 0 };
   const limits = meta?.limits ?? { maxTxUsd: 10000, dailyUsd: 25000 };
   const freeAi = meta?.ai?.freeDailyRequests ?? 25;
   const pro = meta?.pro ?? null;
@@ -16,6 +16,9 @@ export function PricingPage() {
     ["Opening an account", "Free", "No monthly fee"],
     ["Sending money to Aurex users", pctOrFree(fees.p2pBps), "Any amount up to your limits"],
     ["Requesting money", "Free", "Your friend pays the amount you request"],
+    ...(fees.escrowBps === null
+      ? []
+      : ([["Escrow", pctOrFree(fees.escrowBps ?? 0), "The buyer's money is held until they've checked the goods; any fee comes out of the seller's payout, never a refund"]] as [string, string, string][])),
     [
       "Getting paid as a business",
       fees.merchantBps ? `${(fees.merchantBps / 100).toFixed(2)}% of each payment` : "Free",

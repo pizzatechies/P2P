@@ -54,7 +54,7 @@ export interface Meta {
   appName: string;
   currencies: Currency[];
   rails: Rail[];
-  fees: { p2pBps: number; fxSpreadBps: number; withdrawalBps: number; merchantBps?: number };
+  fees: { p2pBps: number; fxSpreadBps: number; withdrawalBps: number; merchantBps?: number; escrowBps?: number | null };
   limits: { maxTxUsd: number; dailyUsd: number; byLevel?: { level: number; txUsd: number; dailyUsd: number }[] | null; byCountry?: { country: string; level: number; txUsd: number; dailyUsd: number }[]; payoutReviewUsd?: number | null };
   fx: { source: "live" | "static"; asOf: string };
   captcha?: { provider: "turnstile"; siteKey: string } | null;

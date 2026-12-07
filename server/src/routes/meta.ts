@@ -18,6 +18,8 @@ export function metaRoutes(ctx: Ctx) {
         p2pBps: ctx.config.P2P_FEE_BPS,
         fxSpreadBps: ctx.config.FX_SPREAD_BPS,
         withdrawalBps: ctx.config.WITHDRAWAL_FEE_BPS,
+        // null when escrow is switched off
+        escrowBps: ctx.config.ESCROW_ENABLED ? ctx.config.ESCROW_FEE_BPS : null,
         merchantBps: ctx.config.MERCHANT_FEE_BPS,
       },
       limits: {

@@ -13,6 +13,7 @@
 | Converting between currencies | **[0.5]%** spread on the mid-market rate; the exact rate and amount are shown before you confirm | `FX_SPREAD_BPS` (50) |
 | Depositing money | Free from Aurex. Your provider (mobile money, card issuer, bank) may charge its own fee. | |
 | Withdrawing money | **[Free / [x]%]** of the amount, shown before you confirm. The receiving provider may charge its own fee. | `WITHDRAWAL_FEE_BPS` (0) |
+| Escrow between Aurex customers | **[Free / [x]%]** of the money released to the seller, taken from the seller's payout; nothing on refunds | `ESCROW_FEE_BPS` (0) |
 | Aurex Pro (optional) | **[US$4.99]** per 30 days, paid from your wallet in any currency you hold, at the mid-market rate | `PRO_PRICE`, `PRO_CURRENCY` |
 | AI assistant | [25] requests a day free; more with Aurex Pro [200 a day] or your own AI provider key | `AI_FREE_DAILY_REQUESTS`, `PRO_AI_DAILY_REQUESTS` |
 | Demo trading, statements, data download, academy | Free | |

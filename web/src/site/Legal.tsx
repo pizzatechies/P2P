@@ -142,6 +142,9 @@ export function FeesPage() {
         ["Converting between currencies", fees.fxSpreadBps ? `${pct(fees.fxSpreadBps)} spread on the mid-market rate; the exact rate and amount are shown before you confirm` : "At the mid-market rate"],
         ["Adding money", "Free from Aurex; your provider (mobile money, card issuer, bank) may charge its own fee"],
         ["Withdrawing", fees.withdrawalBps ? `${pct(fees.withdrawalBps)} of the amount, shown before you confirm` : "Free from Aurex; the receiving provider may charge its own fee"],
+        ...(fees.escrowBps != null
+          ? ([["Escrow between Aurex customers", fees.escrowBps ? `${pct(fees.escrowBps)} of the money released, taken from the seller's payout; nothing on refunds` : "Free"]] as [string, string][])
+          : []),
         ...(meta?.pro ? ([["Aurex Pro (optional)", `${meta.pro.currency} ${meta.pro.price.toFixed(2)} per 30 days, paid from your wallet`]] as [string, string][]) : []),
         ["AI assistant", `${meta?.ai?.freeDailyRequests ?? 0} requests a day free${meta?.pro ? `; ${meta.pro.aiDailyRequests} a day with Aurex Pro` : ""}; unlimited with your own AI provider key`],
         ["Demo trading, statements, your data, the academy", "Free"],
