@@ -1,7 +1,7 @@
 import request from "supertest";
 import { describe, expect, it } from "vitest";
 import { totp } from "../src/lib/crypto.js";
-import { LESSONS, REQUIRED_LESSONS } from "../src/services/learn.js";
+import { LESSONS, REQUIRED_LESSONS, TRACKS, lessonsPassed } from "../src/services/learn.js";
 import { api, makeApp } from "./helpers.js";
 import { stub } from "./stub.js";
 
@@ -100,6 +100,56 @@ describe("trading academy and demo account", () => {
     expect(done).toEqual(expect.arrayContaining(["first-buy", "first-sell"]));
     expect(after.demoTrades).toBe(2);
     expect(after.progress).toBeGreaterThan(0);
+  });
+
+  it("groups lessons into tracks, keeps every quiz well formed, and only requires the essentials", async () => {
+    const ids = LESSONS.map((l) => l.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(TRACKS.map((t) => t.id)).toEqual(["essentials", "stocks", "crypto", "futures", "profit"]);
+    for (const t of TRACKS) expect(LESSONS.filter((l) => l.track === t.id).length).toBeGreaterThanOrEqual(4);
+    // Lessons appear track by track, in TRACKS order.
+    const order = LESSONS.map((l) => TRACKS.findIndex((t) => t.id === l.track));
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+    expect(REQUIRED_LESSONS.map((l) => l.id)).toEqual(["market-basics", "order-types", "risk-management", "reading-charts", "ai-trading", "going-live"]);
+    expect(LESSONS.filter((l) => l.track !== "essentials").every((l) => l.optional)).toBe(true);
+    for (const l of LESSONS) {
+      expect(l.sections.length).toBeGreaterThanOrEqual(2);
+      expect(l.quiz).toHaveLength(5);
+      for (const q of l.quiz) {
+        expect(q.answer).toBeGreaterThanOrEqual(0);
+        expect(q.answer).toBeLessThan(q.options.length);
+        expect(new Set(q.options).size).toBe(q.options.length);
+        expect(q.explain.length).toBeGreaterThan(10);
+      }
+    }
+    // Answers are spread across positions, so guessing one letter can't pass.
+    const firsts = LESSONS.flatMap((l) => l.quiz).filter((q) => q.answer === 0).length / LESSONS.flatMap((l) => l.quiz).length;
+    expect(firsts).toBeLessThan(0.5);
+
+    const { app, ctx } = makeApp();
+    const { A, user } = await register(app, "tracker");
+    const overview = (await A.get("/api/learn")).body;
+    expect(overview.tracks.map((t: { id: string }) => t.id)).toEqual(TRACKS.map((t) => t.id));
+    expect(overview.lessons.find((l: { id: string }) => l.id === "profit-expectancy")).toMatchObject({ track: "profit", optional: true, passed: false });
+
+    // New missions: a short futures position, and a trade closed in profit.
+    expect((await A.post("/api/trading/orders", { symbol: "MES=F", side: "sell", type: "market", qty: 1 })).status).toBe(201);
+    const before = (await A.get("/api/learn")).body.missions.find((m: { id: string }) => m.id === "closed-profit");
+    expect(before.done).toBe(false);
+    // Simulated prices may not move between two orders, so record a winning sell directly (fills can't be edited).
+    ctx.db
+      .prepare(
+        `INSERT INTO trade_fills (id, user_id, broker, account_type, order_ref, symbol, asset_class, side, qty, price, notional_cents, closed_qty, realized_pl_cents, executed_at)
+         VALUES ('fill_test_win', ?, 'paper', 'demo', 'ord_test_win', 'AAPL', 'stock', 'sell', 1, 210, 21000, 1, 1250, ?)`,
+      )
+      .run(user.id, new Date().toISOString());
+    const done = (await A.get("/api/learn")).body.missions.filter((m: { done: boolean }) => m.done).map((m: { id: string }) => m.id);
+    expect(done).toEqual(expect.arrayContaining(["futures-trade", "futures-short", "closed-profit"]));
+
+    // Passing an optional lesson doesn't count toward the upgrade.
+    const extra = LESSONS.find((l) => l.id === "profit-expectancy")!;
+    expect((await A.post(`/api/learn/lessons/${extra.id}/quiz`, { answers: extra.quiz.map((q) => q.answer) })).body.passed).toBe(true);
+    expect(lessonsPassed(ctx, user.id)).toBe(0);
   });
 
   it("restarts the demo account with the balance the user picks", async () => {

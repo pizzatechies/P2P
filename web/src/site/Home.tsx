@@ -134,7 +134,7 @@ export function HomePage() {
               lead="Every account comes with a demo account of virtual money and a free academy. Learn the essentials, practise with real market behaviour, and only then open a real account."
             />
             <ol className="journey">
-              <li><strong>Learn</strong><span>Six short lessons with quizzes: markets, order types, risk, charts, AI and going live.</span></li>
+              <li><strong>Learn</strong><span>27 short lessons with quizzes: the essentials, then stocks, crypto, futures and building profit.</span></li>
               <li><strong>Practise</strong><span>Trade a demo account with $1,000 to $1,000,000 of virtual money and complete practice missions.</span></li>
               <li><strong>Go live</strong><span>A short questionnaire and review, then trade through your own licensed broker.</span></li>
             </ol>

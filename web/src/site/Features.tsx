@@ -98,7 +98,7 @@ export function FeaturesPage() {
               <Check>Hundreds of cryptocurrencies with live prices, traded in fractions, 24/7</Check>
               <Check>20 futures contracts, including micros, with real contract sizes, margin and leverage; go long or short in the demo account</Check>
               <Check>Start with a demo account of virtual money ($1,000 to $1,000,000), and restart it any time</Check>
-              <Check>Learn the essentials in short lessons with quizzes, including crypto and futures, then complete practice missions</Check>
+              <Check>27 short lessons with quizzes in five tracks (essentials, stocks, crypto, futures and building profit), then practice missions</Check>
               <Check>Upgrade to a real account when you're ready: a short questionnaire, review, then your own licensed broker</Check>
               <Check>Connect your own Alpaca account for live stock prices and real stock and crypto trading</Check>
               <Check>Signals cite moving averages, RSI, MACD, volatility and recent returns</Check>
@@ -131,7 +131,8 @@ export function FeaturesPage() {
             <SectionHead eyebrow="Learn to trade" title="A demo account and an academy, built in" lead="Learn the essentials, practise with virtual money, and upgrade to a real account only when you've shown you're ready." />
             <ul className="check-list">
               <Check>Demo account with $1,000 to $1,000,000 of virtual money; restart it whenever you like</Check>
-              <Check>Six core lessons (how markets work, market and limit orders, risk and stop-losses, reading charts, trading with AI, going live), plus crypto and futures</Check>
+              <Check>Six core lessons (how markets work, market and limit orders, risk and stop-losses, reading charts, trading with AI, going live)</Check>
+              <Check>Tracks on stocks, crypto and futures, plus Building profit: expectancy, reward-to-risk, position sizing, trading psychology and testing a strategy before risking money</Check>
               <Check>Each lesson ends with a quiz (80% to pass), with explanations for every answer</Check>
               <Check>Practice missions tick off as you trade: your first buy, a limit order, a sale, three different stocks and more</Check>
               <Check>Upgrade to a real account: verified email, two-factor sign-in, the academy, a few demo trades and a short questionnaire</Check>

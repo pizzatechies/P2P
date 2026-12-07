@@ -9,6 +9,8 @@ import type { TradingAccount, TradingSettings } from "../types";
 
 interface Lesson {
   id: string;
+  /** Missing from servers older than the tracks. */
+  track?: string;
   title: string;
   minutes: number;
   summary: string;
@@ -18,7 +20,13 @@ interface Lesson {
   passed: boolean;
   score: number | null;
 }
+interface Track {
+  id: string;
+  title: string;
+  summary: string;
+}
 interface Overview {
+  tracks?: Track[];
   lessons: Lesson[];
   missions: { id: string; title: string; hint: string; done: boolean }[];
   progress: number;
@@ -31,7 +39,13 @@ export function LearnPage() {
   const account = useLoad(() => api.get<{ account: TradingAccount; settings: TradingSettings }>("/api/trading/account"));
   const upgrade = useLoad(() => api.get<{ status: string; checklist: { id: string; done: boolean }[] }>("/api/trading/upgrade"));
   const [open, setOpen] = useState<Lesson | null>(null);
+  const [picked, setPicked] = useState<string | null>(null);
   const data = learn.data;
+  const tracks = data?.tracks ?? [];
+  // Open on the first track with a lesson left to pass, until the user picks one.
+  const track = picked ?? tracks.find((t) => data?.lessons.some((l) => l.track === t.id && !l.passed))?.id ?? tracks[0]?.id ?? null;
+  const current = tracks.find((t) => t.id === track);
+  const shown = (data?.lessons ?? []).filter((l) => !track || !l.track || l.track === track);
   const ready = upgrade.data?.checklist.filter((c) => c.done).length ?? 0;
   const total = upgrade.data?.checklist.length ?? 5;
 
@@ -52,7 +66,7 @@ export function LearnPage() {
               <div className="stat-value">{data ? `${data.progress}%` : "—"}</div>
               <div className="stat-sub">
                 {data
-                  ? `${data.lessons.filter((l) => l.passed && !l.optional).length} of ${data.lessons.filter((l) => !l.optional).length} core lessons passed · ${data.missions.filter((m) => m.done).length} of ${data.missions.length} practice missions done`
+                  ? `${data.lessons.filter((l) => l.passed && !l.optional).length} of ${data.lessons.filter((l) => !l.optional).length} core lessons passed · ${data.lessons.filter((l) => l.passed).length} of ${data.lessons.length} lessons in all · ${data.missions.filter((m) => m.done).length} of ${data.missions.length} practice missions done`
                   : ""}
               </div>
             </div>
@@ -69,14 +83,29 @@ export function LearnPage() {
         <div className="span-2 stack">
           <div className="card">
             <div className="card-head"><h2>Lessons</h2><span className="faint small">Pass each quiz with {Math.round((data?.passMark ?? 0.8) * 100)}%</span></div>
-            <div className="lesson-list">
-              {(data?.lessons ?? []).map((l, i) => (
+            {tracks.length > 0 && (
+              <>
+                <div className="seg" role="tablist" aria-label="Lesson tracks">
+                  {tracks.map((t) => {
+                    const inTrack = data!.lessons.filter((l) => l.track === t.id);
+                    return (
+                      <button key={t.id} type="button" role="tab" aria-selected={t.id === track} className={t.id === track ? "on" : ""} onClick={() => setPicked(t.id)}>
+                        {t.title} <span className="faint">{inTrack.filter((l) => l.passed).length}/{inTrack.length}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+                {current && <p className="muted small" style={{ margin: "10px 0 4px" }}>{current.summary}</p>}
+              </>
+            )}
+            <div className="lesson-list" role={tracks.length ? "tabpanel" : undefined}>
+              {shown.map((l, i) => (
                 <button key={l.id} className="lesson-item" onClick={() => setOpen(l)}>
                   <span className={`lesson-num ${l.passed ? "done" : ""}`}>{l.passed ? "✓" : i + 1}</span>
                   <span className="grow">
                     <strong>{l.title}</strong>
                     <span className="faint small"> · {l.minutes} min</span>
-                    {l.optional && <span className="pill brand" style={{ marginLeft: 6 }}>Optional</span>}
+                    {l.optional && !l.track && <span className="pill brand" style={{ marginLeft: 6 }}>Optional</span>}
                     <span className="muted small" style={{ display: "block" }}>{l.summary}</span>
                   </span>
                   {l.passed ? <span className="pill good">Passed {Math.round((l.score ?? 1) * 100)}%</span> : <span className="pill">Start</span>}

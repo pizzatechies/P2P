@@ -1,13 +1,26 @@
 import type { Ctx } from "../context.js";
 import { all, nowIso, one, run } from "../db/index.js";
 import { badRequest, notFound } from "../lib/errors.js";
+import { CRYPTO_LESSONS, FUTURES_LESSONS, PROFIT_LESSONS, STOCK_LESSONS } from "./learn-tracks.js";
 
 /**
  * The trading academy: short lessons with graded quizzes, plus practice missions detected from the
  * user's demo account. Answers live only on the server, so quizzes count toward a real-account upgrade.
  */
+export type TrackId = "essentials" | "stocks" | "crypto" | "futures" | "profit";
+
+/** The academy's tracks, in the order the Learn page shows them. */
+export const TRACKS: { id: TrackId; title: string; summary: string }[] = [
+  { id: "essentials", title: "Essentials", summary: "The core lessons. Pass all of them to upgrade to a real account." },
+  { id: "stocks", title: "Stocks", summary: "Valuing companies, earnings, building a portfolio, compounding and swing trading." },
+  { id: "crypto", title: "Crypto", summary: "What gives coins value, trading the swings, staying safe and taking profit." },
+  { id: "futures", title: "Futures", summary: "Contract specs, margin maths, hedging and trading around reports." },
+  { id: "profit", title: "Building profit", summary: "Expectancy, reward-to-risk, position sizing, discipline and testing: how traders try to come out ahead." },
+];
+
 export interface Lesson {
   id: string;
+  track: TrackId;
   title: string;
   minutes: number;
   summary: string;
@@ -19,9 +32,10 @@ export interface Lesson {
 
 export const PASS_MARK = 0.8;
 
-export const LESSONS: Lesson[] = [
+const CORE_LESSONS: Lesson[] = [
   {
     id: "market-basics",
+    track: "essentials",
     title: "How the stock market works",
     minutes: 4,
     summary: "Shares, exchanges, prices and when you can trade.",
@@ -57,6 +71,7 @@ export const LESSONS: Lesson[] = [
   },
   {
     id: "order-types",
+    track: "essentials",
     title: "Market and limit orders",
     minutes: 4,
     summary: "How orders fill, and when to use each type.",
@@ -89,6 +104,7 @@ export const LESSONS: Lesson[] = [
   },
   {
     id: "risk-management",
+    track: "essentials",
     title: "Risk, position size and stop-losses",
     minutes: 5,
     summary: "The habits that keep one bad trade from ruining you.",
@@ -122,6 +138,7 @@ export const LESSONS: Lesson[] = [
   },
   {
     id: "reading-charts",
+    track: "essentials",
     title: "Reading a price chart",
     minutes: 4,
     summary: "Trends, moving averages, RSI and their limits.",
@@ -153,6 +170,7 @@ export const LESSONS: Lesson[] = [
   },
   {
     id: "ai-trading",
+    track: "essentials",
     title: "Trading with the AI analyst",
     minutes: 3,
     summary: "What AI signals are, and how autopilot stays inside your limits.",
@@ -181,6 +199,7 @@ export const LESSONS: Lesson[] = [
   },
   {
     id: "going-live",
+    track: "essentials",
     title: "Before you trade real money",
     minutes: 4,
     summary: "Costs, taxes, emotions and how real accounts work.",
@@ -215,7 +234,8 @@ export const LESSONS: Lesson[] = [
   },
   {
     id: "crypto-futures",
-    title: "Crypto and futures",
+    track: "crypto",
+    title: "Crypto and futures: the basics",
     minutes: 6,
     summary: "24/7 coins, futures contracts, margin, leverage and going short.",
     optional: true,
@@ -258,6 +278,11 @@ export const LESSONS: Lesson[] = [
     ],
   },
 ];
+
+/** Every lesson, grouped by track in TRACKS order. "crypto-futures" opens the Crypto track. */
+export const LESSONS: Lesson[] = TRACKS.flatMap((t) =>
+  [...CORE_LESSONS, ...STOCK_LESSONS, ...CRYPTO_LESSONS, ...FUTURES_LESSONS, ...PROFIT_LESSONS].filter((l) => l.track === t.id),
+);
 
 /** Lessons the real-account upgrade requires (optional ones are extra practice). */
 export const REQUIRED_LESSONS = LESSONS.filter((l) => !l.optional);
@@ -307,6 +332,18 @@ const MISSIONS: { id: string; title: string; hint: string; done: (ctx: Ctx, user
     done: (ctx, u) => Boolean(one(ctx.db, "SELECT 1 FROM orders WHERE user_id = ? AND broker = 'paper' AND status = 'filled' AND symbol LIKE '%=F' LIMIT 1", u)),
   },
   {
+    id: "futures-short",
+    title: "Go short with futures",
+    hint: "Sell a micro contract such as MES=F without owning one, so you profit if the price falls. Set where you'll get out first.",
+    done: (ctx, u) => Boolean(one(ctx.db, "SELECT 1 FROM trade_fills WHERE user_id = ? AND broker = 'paper' AND asset_class = 'future' AND side = 'sell' AND position_after < 0 LIMIT 1", u)),
+  },
+  {
+    id: "closed-profit",
+    title: "Close a trade in profit",
+    hint: "Follow a plan through: buy with a target in mind, then sell when it's reached.",
+    done: (ctx, u) => Boolean(one(ctx.db, "SELECT 1 FROM trade_fills WHERE user_id = ? AND broker = 'paper' AND realized_pl_cents > 0 LIMIT 1", u)),
+  },
+  {
     id: "watchlist",
     title: "Build a watchlist",
     hint: "Add at least three symbols you want to follow.",
@@ -322,6 +359,7 @@ export function learningOverview(ctx: Ctx, userId: string) {
   const passed = new Map(all<{ item_id: string; score: number; completed_at: string }>(ctx.db, "SELECT item_id, score, completed_at FROM learning_progress WHERE user_id = ?", userId).map((r) => [r.item_id, r]));
   const lessons = LESSONS.map((l) => ({
     id: l.id,
+    track: l.track,
     title: l.title,
     minutes: l.minutes,
     summary: l.summary,
@@ -336,7 +374,7 @@ export function learningOverview(ctx: Ctx, userId: string) {
   const missions = MISSIONS.map((m) => ({ id: m.id, title: m.title, hint: m.hint, done: m.done(ctx, userId) }));
   const total = lessons.length + missions.length;
   const done = lessons.filter((l) => l.passed).length + missions.filter((m) => m.done).length;
-  return { lessons, missions, progress: Math.round((done / total) * 100), passMark: PASS_MARK, demoTrades: demoTradeCount(ctx, userId) };
+  return { tracks: TRACKS, lessons, missions, progress: Math.round((done / total) * 100), passMark: PASS_MARK, demoTrades: demoTradeCount(ctx, userId) };
 }
 
 export function gradeQuiz(ctx: Ctx, userId: string, lessonId: string, answers: number[]) {
