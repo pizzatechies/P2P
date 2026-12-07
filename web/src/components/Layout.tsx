@@ -21,6 +21,7 @@ const NAV: NavItem[] = [
   { to: "/app/connections", label: "Connections", icon: Icon.Link },
   { to: "/app/payments", label: "Payments", icon: Icon.Send, top: true },
   { to: "/app/card", label: "Card", icon: Icon.Card, top: true },
+  { to: "/app/escrow", label: "Escrow", icon: Icon.Shield },
   { to: "/app/ai", label: "AI Hub", icon: Icon.Sparkle },
   { to: "/app/trading", label: "Trading", icon: Icon.Chart, top: true },
   { to: "/app/learn", label: "Learn", icon: Icon.Learn },

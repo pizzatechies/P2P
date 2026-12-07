@@ -244,26 +244,30 @@ export async function refreshProviderBalances(ctx: Ctx) {
 // ---------------------------------------------------------------------------
 // Position and reconciliation
 // ---------------------------------------------------------------------------
-/** What Aurex owes customers per currency: wallet balances plus withdrawals not yet paid out. */
+/**
+ * What Aurex owes customers per currency: wallet balances, withdrawals not yet paid out, and money held
+ * for them (escrow deals, and card payments approved but not yet settled).
+ */
 function owedByCurrency(ctx: Ctx) {
-  const rows = all<{ currency: string; wallets: number; clearing: number }>(
+  const rows = all<{ currency: string; wallets: number; clearing: number; holding: number }>(
     ctx.db,
     `SELECT currency,
             SUM(CASE WHEN owner_type = 'user' THEN balance ELSE 0 END) AS wallets,
-            SUM(CASE WHEN owner_type = 'system' AND code = 'clearing' THEN balance ELSE 0 END) AS clearing
+            SUM(CASE WHEN owner_type = 'system' AND code = 'clearing' THEN balance ELSE 0 END) AS clearing,
+            SUM(CASE WHEN owner_type = 'system' AND code IN ('escrow', 'card_holds') THEN balance ELSE 0 END) AS holding
      FROM accounts GROUP BY currency`,
   );
-  return new Map(rows.map((r) => [r.currency, { wallets: r.wallets, clearing: r.clearing }]));
+  return new Map(rows.map((r) => [r.currency, { wallets: r.wallets, clearing: r.clearing, holding: r.holding }]));
 }
 
 /** Per currency: owed to customers, held in safeguarding, the difference and whether it's verified. */
 export function safeguardingPosition(ctx: Ctx) {
   const owed = owedByCurrency(ctx);
   const accounts = all<AccountRow>(ctx.db, "SELECT * FROM safeguarding_accounts WHERE active = 1 AND purpose = 'safeguarding'");
-  const currencies = new Set<string>([...[...owed.entries()].filter(([, o]) => o.wallets + o.clearing !== 0).map(([c]) => c), ...accounts.map((a) => a.currency)]);
+  const currencies = new Set<string>([...[...owed.entries()].filter(([, o]) => o.wallets + o.clearing + o.holding !== 0).map(([c]) => c), ...accounts.map((a) => a.currency)]);
   return [...currencies].sort().map((currency) => {
-    const o = owed.get(currency) ?? { wallets: 0, clearing: 0 };
-    const owedMinor = o.wallets + o.clearing;
+    const o = owed.get(currency) ?? { wallets: 0, clearing: 0, holding: 0 };
+    const owedMinor = o.wallets + o.clearing + o.holding;
     let held = 0;
     let stale = 0;
     let counted = 0;
@@ -287,6 +291,8 @@ export function safeguardingPosition(ctx: Ctx) {
       owed: fromMinor(owedMinor, currency),
       wallets: fromMinor(o.wallets, currency),
       inFlight: fromMinor(o.clearing, currency),
+      /** Held for customers: escrow deals and card payments not yet settled. */
+      heldForCustomers: fromMinor(o.holding, currency),
       held: fromMinor(held, currency),
       difference: fromMinor(difference, currency),
       accounts: accounts.filter((x) => x.currency === currency).length,
@@ -314,7 +320,7 @@ export function runReconciliation(ctx: Ctx, by: string | null) {
       p.differenceMinor,
       p.status,
       p.staleAccounts,
-      JSON.stringify({ wallets: p.wallets, inFlight: p.inFlight, accounts: p.accounts }),
+      JSON.stringify({ wallets: p.wallets, inFlight: p.inFlight, heldForCustomers: p.heldForCustomers, accounts: p.accounts }),
     );
   }
   const short = position.filter((p) => p.status === "shortfall");

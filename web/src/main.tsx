@@ -4,6 +4,7 @@ import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-route
 import { Layout } from "./components/Layout";
 import { AccountPage } from "./pages/Account";
 import { CardPage } from "./pages/Card";
+import { EscrowDetailPage, EscrowPage } from "./pages/Escrow";
 import { AdminPage } from "./pages/Admin";
 import { AdminUserPage } from "./pages/AdminUser";
 import { StatementPage } from "./pages/Statement";
@@ -126,6 +127,8 @@ void initNative().finally(() => createRoot(document.getElementById("root")!).ren
               <Route path="admin/users/:id" element={<AdminUserPage />} />
               <Route path="account" element={<AccountPage />} />
               <Route path="card" element={<CardPage />} />
+              <Route path="escrow" element={<EscrowPage />} />
+              <Route path="escrow/:id" element={<EscrowDetailPage />} />
               <Route path="statement" element={<StatementPage />} />
               <Route path="trading/records" element={<TradingRecordsPage />} />
               <Route path="pro" element={<ProPage />} />

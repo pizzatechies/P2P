@@ -14,7 +14,7 @@ import { z } from "zod";
 import type { Ctx } from "../context.js";
 import { all, one, run } from "../db/index.js";
 import { badRequest, HttpError, notFound, unprocessable } from "../lib/errors.js";
-import { fromMinor } from "../lib/money.js";
+import { fromMinor, toMinor } from "../lib/money.js";
 import { parse } from "../lib/validate.js";
 import { requireAdmin, requireRecentAuth } from "../middleware/auth.js";
 import { listApplications, reviewApplication } from "../services/upgrade.js";
@@ -58,10 +58,32 @@ import { audit } from "../services/users.js";
 import { testCredentials } from "../services/ai/gateway.js";
 import { BYOK_PROVIDERS, getProvider } from "../services/ai/providers.js";
 import { deleteServerKey, listServerKeys, saveServerKey } from "../services/keys.js";
+import { adminGetEscrow, adminListEscrows, resolveDispute } from "../services/escrow.js";
 
 export function adminRoutes(ctx: Ctx) {
   const r = Router();
   r.use(requireAdmin(ctx));
+
+  // ---- Escrow: every deal, and deciding disputes ----
+  r.get("/escrows", (req, res) => {
+    const status = typeof req.query.status === "string" && req.query.status ? req.query.status : undefined;
+    res.json(adminListEscrows(ctx, status));
+  });
+  r.get("/escrows/:id", (req, res) => {
+    res.json(adminGetEscrow(ctx, String(req.params.id)));
+  });
+  r.post("/escrows/:id/resolve", requireRecentAuth(ctx), (req, res) => {
+    const b = parse(
+      z.object({
+        toSeller: z.string().regex(/^\d+(\.\d{1,2})?$/),
+        toBuyer: z.string().regex(/^\d+(\.\d{1,2})?$/),
+        note: z.string().trim().min(10, "Explain the decision in a sentence or two").max(1000),
+      }),
+      req.body,
+    );
+    const e = adminGetEscrow(ctx, String(req.params.id));
+    res.json(resolveDispute(ctx, req.user!.id, e.id, { toSellerMinor: toMinor(b.toSeller, e.currency), toBuyerMinor: toMinor(b.toBuyer, e.currency), note: b.note }, req.ip));
+  });
 
   // ---- AI for everyone: provider keys that serve all customers on the free allowance ----
   const serverKeyView = () => {

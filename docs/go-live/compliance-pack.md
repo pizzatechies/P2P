@@ -10,6 +10,7 @@ Aurex is a mobile-first wallet that lets verified customers:
 - pay each other instantly by @handle, phone, email or account number;
 - pay in and cash out through local rails (mobile money, cards, bank transfer, remittance partners);
 - accept payments as small businesses.
+- trade with each other through escrow, with the buyer's money held until they confirm delivery.
 
 It also offers demo and partner-brokered trading with AI decision aids, and read-only views of connected bank, broker and crypto accounts.
 
@@ -34,6 +35,7 @@ Revenue comes from:
 | **Admin controls** | Four-eyes on high-impact admin actions | Custom limits and hand-set identity levels need a second admin's approval (`TWO_PERSON_APPROVAL`) | Admin → Waiting for approval; `services/approvals.ts` | — |
 | **Payout controls** | Four-eyes on high-risk outflows | Withdrawals ≥ US$1,000 or with open alerts wait for a second person; rejected payouts are refunded | Admin → Payouts; `services/payments.ts` | — |
 | **Safeguarding** | Segregate customer funds; daily reconciliation | Safeguarding accounts register; daily reconciliation against the ledger; stale or short positions flagged; fee sweeps journaled | Admin → Ledger → Safeguarding; `services/safeguarding.ts` | Open trust or safeguarding accounts at partner banks; name the reconciliation owner |
+| **Escrow** | Hold customer money for third parties only under an escrow licence or trust arrangement; clear terms; fair dispute handling | Escrow deals between verified customers; money held in a separate ledger account and counted in safeguarding; release, refund and auto-release journaled; disputes decided by an admin who isn't a party, with a recorded decision; open deals block account closure | Escrow; Admin → Escrow disputes; `services/escrow.ts`; `server/test/escrow.test.ts` | Licensed escrow partner or a bank trust account with a lawyer-drafted escrow agreement; escrow terms in the Terms of Service; dispute procedure and timelines |
 | **Books and records** | Accurate books; immutable records; retention | Double-entry ledger with balance checks in SQL; sealed hash chain over journals and audit log; database triggers block edits; end-of-day snapshots; trial balance and journal exports; closed accounts' personal data deleted after `RECORD_RETENTION_YEARS`, with legal holds | Admin → Ledger; Admin → Record retention; `services/ledger.ts`, `integrity.ts`, `ledgerData.ts`, `retention.ts` | Set the retention period (the longest in your countries); external accountant |
 | **Customer funds limits** | Per-transaction and daily limits | Enforced per level and per customer; simultaneous payments can't get around them | `services/payments.ts`; `server/test/review.test.ts` | — |
 | **Consumer protection** | Clear fees, terms, complaints handling, disclosures | Fees shown before confirming; Terms, Fee Schedule, Complaints and Risk Warnings published in the app; complaints inbox with deadlines; complaints report (on-time share, outcomes, redress, referrals to the regulator, by month and subject) and CSV log | `docs/go-live/legal/`; Admin → Support → Complaints report | Lawyer review of the texts |

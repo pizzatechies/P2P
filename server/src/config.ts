@@ -149,6 +149,15 @@ const EnvSchema = z.object({
    * money is loaded onto it (Bitnob's published fees; it charges them to your Bitnob balance).
    */
   CARD_ISSUER_FEES: bool.default(true),
+
+  // ---- Escrow: buyer and seller deals where Aurex holds the money until delivery ----
+  ESCROW_ENABLED: bool.default(true),
+  /** Escrow fee taken from the seller's payout, in basis points (100 = 1%). */
+  ESCROW_FEE_BPS: z.coerce.number().int().min(0).max(1000).default(0),
+  /** The most days a buyer can have to check a delivery before the money is released by itself. */
+  ESCROW_MAX_INSPECTION_DAYS: z.coerce.number().int().min(1).max(60).default(14),
+  /** Identity level needed to take part in escrow. Default 1, or 0 on a test-money server. */
+  ESCROW_MIN_KYC_LEVEL: z.preprocess((v) => (v === "" ? undefined : v), z.coerce.number().int().min(0).max(2).optional()),
   /** Signing secret of the webhook endpoint /api/webhooks/stripe-issuing (real-time authorisations). */
   STRIPE_ISSUING_WEBHOOK_SECRET: optionalString,
   /** Publishable key, so the app can show card numbers in Stripe's secure fields (never on Aurex's servers). */
@@ -447,6 +456,7 @@ export interface Config extends Env {
   /** Who issues Aurex cards (CARD_ISSUING), or null when cards are off. */
   cardIssuer: "stripe" | "sandbox" | "bitnob" | null;
   cardMinKycLevel: number;
+  escrowMinKycLevel: number;
   cryptoData: "coinbase" | "simulated";
   stockDirectory: "nasdaq" | "builtin";
 }
@@ -565,6 +575,7 @@ export function loadConfig(source: NodeJS.ProcessEnv = process.env): Config {
         .filter(Boolean),
     ),
     cardIssuer,
+    escrowMinKycLevel: env.ESCROW_MIN_KYC_LEVEL ?? (rails.every((r) => r === "sandbox") ? 0 : 1),
     cardMinKycLevel: env.CARD_MIN_KYC_LEVEL ?? (cardIssuer === "sandbox" ? 0 : 2),
     previousMasterKeys: list(env.MASTER_KEY_PREVIOUS).map((k) => createHash("sha256").update(k).digest()),
     allowedOrigins: new Set([new URL(env.APP_URL).origin, ...list(env.ALLOWED_ORIGINS).map((o) => new URL(o).origin)]),

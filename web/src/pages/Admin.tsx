@@ -7,6 +7,7 @@ import { COUNTRIES } from "../countries";
 import { money, timeAgo } from "../format";
 import { Icon } from "../components/icons";
 import { useAuth, useLoad, useToast } from "../state";
+import type { Escrow } from "./Escrow";
 
 interface Overview {
   users: number;
@@ -260,6 +261,7 @@ export function AdminPage() {
         </div>
       )}
       {!overview.error && <SecurityChecklist />}
+      {!overview.error && <EscrowDisputesCard />}
       {!overview.error && <AiKeysCard />}
       {!overview.error && <BetaCard />}
       {!overview.error && <PayoutQueue onChange={overview.reload} />}
@@ -1013,6 +1015,98 @@ interface BetaData {
 }
 
 const MODE_TEXT = { open: "Open: anyone can sign up", invite: "Invite-only: others join the waitlist", closed: "Closed: no new sign-ups" } as const;
+
+interface AdminEscrows { totals: { currency: string; deals: number; held: string }[]; escrows: Escrow[] }
+
+/** Escrow deals in dispute: read both sides, then decide how the held money is split. */
+function EscrowDisputesCard() {
+  const toast = useToast();
+  const data = useLoad(() => api.get<AdminEscrows>("/api/admin/escrows?status=disputed"));
+  const totals = useLoad(() => api.get<AdminEscrows>("/api/admin/escrows"));
+  const [open, setOpen] = useState<Escrow | null>(null);
+  const [toSeller, setToSeller] = useState("");
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+  async function view(id: string) {
+    try {
+      const e = await api.get<Escrow>(`/api/admin/escrows/${id}`);
+      setOpen(e);
+      setToSeller(e.held);
+      setNote("");
+    } catch (err) {
+      toast((err as Error).message, "error");
+    }
+  }
+  async function decide(e: React.FormEvent) {
+    e.preventDefault();
+    if (!open) return;
+    const held = Number(open.held);
+    const seller = Number(toSeller);
+    setBusy(true);
+    try {
+      await api.post(`/api/admin/escrows/${open.id}/resolve`, { toSeller: seller.toFixed(2), toBuyer: (held - seller).toFixed(2), note: note.trim() });
+      toast(`Escrow ${open.ref} decided`);
+      setOpen(null);
+      data.reload();
+      totals.reload();
+    } catch (err) {
+      toast((err as Error).message, "error");
+    } finally {
+      setBusy(false);
+    }
+  }
+  const disputes = data.data?.escrows ?? [];
+  const held = Number(open?.held ?? 0);
+  const seller = Math.min(held, Math.max(0, Number(toSeller) || 0));
+  return (
+    <div className="card stack" style={{ gap: 12 }}>
+      <div className="card-head"><h2>Escrow</h2><span className={`pill ${disputes.length ? "bad" : "good"}`}>{disputes.length ? `${disputes.length} in dispute` : "No disputes"}</span></div>
+      <p className="muted small" style={{ margin: 0 }}>
+        Held in escrow now: {(totals.data?.totals ?? []).length ? totals.data!.totals.map((t) => `${money(t.held, t.currency)} (${t.deals} deal${t.deals === 1 ? "" : "s"})`).join(", ") : "nothing"}. It's customers' money and counts in safeguarding.
+      </p>
+      {disputes.length > 0 && (
+        <div className="list">
+          {disputes.map((e) => (
+            <div className="list-item" key={e.id}>
+              <div className="grow" style={{ minWidth: 0 }}>
+                <div style={{ fontWeight: 600 }}>{e.ref} · {e.title}</div>
+                <div className="faint small">@{e.buyer.handle} buying from @{e.seller.handle} · {money(e.held, e.currency)} held · raised by the {e.dispute?.by} {e.dispute ? timeAgo(e.dispute.at) : ""}</div>
+              </div>
+              <button className="btn sm" onClick={() => void view(e.id)}>Review</button>
+            </div>
+          ))}
+        </div>
+      )}
+      {open && (
+        <form className="stack" style={{ gap: 10, borderTop: "1px solid var(--border)", paddingTop: 12 }} onSubmit={decide}>
+          <h3 style={{ margin: 0 }}>{open.ref} · {open.title}</h3>
+          {open.description && <p className="small" style={{ margin: 0, whiteSpace: "pre-wrap" }}><b>Terms:</b> {open.description}</p>}
+          <p className="small" style={{ margin: 0 }}><b>Dispute ({open.dispute?.by}):</b> {open.dispute?.reason}</p>
+          <div className="list">
+            {(open.events ?? []).filter((ev) => ev.message).map((ev) => (
+              <div className="list-item small" key={ev.id}><span className="grow"><b>{ev.who}</b> · {ev.kind}: {ev.message}</span><span className="faint xs">{timeAgo(ev.at)}</span></div>
+            ))}
+          </div>
+          <div className="grid grid-2">
+            <Field label={`To the seller, @${open.seller.handle} (${open.currency})`}>
+              <input id="escrow-to-seller" className="input num" inputMode="decimal" value={toSeller} onChange={(e) => setToSeller(e.target.value.replace(/[^\d.]/g, ""))} />
+            </Field>
+            <Field label={`Back to the buyer, @${open.buyer.handle}`}>
+              <input className="input num" value={(held - seller).toFixed(2)} readOnly aria-readonly="true" />
+            </Field>
+          </div>
+          <Field label="Decision, as both sides will see it">
+            <textarea id="escrow-decision" className="input" rows={3} value={note} onChange={(e) => setNote(e.target.value)} minLength={10} maxLength={1000} required />
+          </Field>
+          <div className="row" style={{ gap: 8 }}>
+            <button className="btn sm" disabled={busy || note.trim().length < 10}>{busy ? "Deciding…" : "Decide"}</button>
+            <button type="button" className="btn ghost sm" onClick={() => setOpen(null)}>Close</button>
+          </div>
+        </form>
+      )}
+    </div>
+  );
+}
 
 interface AiKeys {
   freeDailyRequests: number;

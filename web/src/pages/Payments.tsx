@@ -1,3 +1,4 @@
+import { Link } from "react-router-dom";
 import { useState } from "react";
 import { api } from "../api";
 import { Icon } from "../components/icons";
@@ -56,6 +57,7 @@ export function PaymentsPage() {
           <button className="btn" onClick={() => { setSendTo(""); setDialog("send"); }}><Icon.Send size={16} /> Send money</button>
           <button className="btn secondary" onClick={() => setDialog("request")}>Request money</button>
           <button className="btn secondary" onClick={() => setDialog("split")}>Split a bill</button>
+          <Link className="btn secondary" to="/app/escrow">Pay with escrow</Link>
           {nfc?.canRead && <button className="btn secondary" onClick={() => setDialog("tap")}>Tap to pay</button>}
           {tap && <button className="btn secondary" onClick={() => setDialog("take")}>Take a card payment</button>}
         </div>

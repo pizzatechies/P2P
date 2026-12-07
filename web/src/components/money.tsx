@@ -778,6 +778,12 @@ function describe(a: Activity) {
       return "Tap to Pay sale";
     case "card_load":
       return "Loaded onto your card";
+    case "escrow_fund":
+      return a.memo ?? "Paid into escrow";
+    case "escrow_release":
+      return a.memo ? `From ${a.memo}` : "From escrow";
+    case "escrow_refund":
+      return a.memo ?? "Escrow refund";
     case "card_unload":
       return "Back from your card";
     default:

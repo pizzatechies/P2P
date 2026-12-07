@@ -25,6 +25,7 @@ import { settingsRoutes } from "./routes/settings.js";
 import { tradingRoutes } from "./routes/trading.js";
 import { webhookRoutes } from "./routes/webhooks.js";
 import { cardRoutes } from "./routes/cards.js";
+import { escrowRoutes } from "./routes/escrow.js";
 import { tapRoutes } from "./routes/tap.js";
 import { rekeySecrets } from "./services/rekey.js";
 import { assignMissingAccountNumbers } from "./services/users.js";
@@ -168,6 +169,7 @@ export function createApp(config: Config, db: DB = openDb(config.DATABASE_PATH))
   app.use("/api/account", accountRoutes(ctx));
   app.use("/api/payments", paymentRoutes(ctx));
   app.use("/api/cards", cardRoutes(ctx));
+  app.use("/api/escrow", escrowRoutes(ctx));
   app.use("/api/tap", tapRoutes(ctx));
   app.use("/api/connections", connectionRoutes(ctx));
   app.use("/api/ai", aiRoutes(ctx));

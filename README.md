@@ -165,12 +165,12 @@ Alerts appear under **Admin → Monitoring alerts** and on the customer's admin 
 
 - **Register where the money is held:** safeguarding bank accounts, mobile-money (e.g. an M-Pesa paybill) and provider balances. Account numbers are stored encrypted, and viewing one is audited.
 - **Record balances:** type them in from statements, or fetch them from **Stripe**, **Wise**, **Flutterwave** and **Airtel Money** with the server's keys.
-- **Reconciliation** compares, per currency, what Aurex owes (every customer wallet plus withdrawals not yet paid out) with the latest balances held:
+- **Reconciliation** compares, per currency, what Aurex owes (every customer wallet, withdrawals not yet paid out, and money held in escrow or on cards) with the latest balances held:
   - The result is **covered**, **shortfall** or **not verified** (no account, or a balance older than `SAFEGUARDING_STALE_HOURS`, 48).
   - It runs every 6 hours and on demand. Results are stored and can't be changed, and a shortfall alerts every admin.
 - **Income to move out:** fees and FX income belong to the business. After moving them from the safeguarding account to the operating account at the bank, record the sweep, which posts an `income_sweep` journal so the books keep matching the money held.
 - **Who holds customers' assets:**
-  - Wallet money is held by Aurex (safeguarded).
+  - Wallet and escrow money is held by Aurex (safeguarded).
   - Stocks and crypto on real accounts are held by the customer's own Alpaca account.
   - Linked accounts stay at their bank or broker (read-only).
   - Demo money is virtual.
@@ -183,6 +183,36 @@ Alerts appear under **Admin → Monitoring alerts** and on the customer's admin 
 | `stripe` | Stripe Checkout | – | Wallet credited only from the signed `checkout.session.completed` webhook. Point Stripe at `POST /api/webhooks/stripe` |
 
 Rails included: `sandbox`, `stripe`, `flutterwave`, `mpesa`, `mtn-momo`, `paypal`, `wise`, `skrill` and `moneygram` (see [Connections](#connections)). To add another rail, implement the `PaymentRail` interface in `rails/types.ts` and register it in `rails/index.ts`. The ledger and UI don't change.
+
+### Escrow
+
+Escrow lets two Aurex customers trade safely: the buyer's money is held until they say the goods or service arrived as agreed (**Escrow** in the app menu, or **Payments → Pay with escrow**).
+
+**Creating a deal and who owns it.**
+- Either side opens it, as the buyer or the seller, with the other person's @handle, phone or email.
+- It records the title and terms, the amount and currency, an optional "deliver by" date, and the buyer's checking time (1 to `ESCROW_MAX_INSPECTION_DAYS` days, 3 by default).
+- The person who opened it is the deal's owner. The other side accepts or declines before any money moves.
+- Every deal shows **where the money is and whose it is**, for example: "KES 32,500.00 is held by Aurex in escrow for this deal. It belongs to @buyer until it's released to @seller."
+
+**How the money moves** (each step is a balanced ledger journal):
+
+| Step | Who | Ledger |
+|---|---|---|
+| Fund | buyer (recent sign-in needed) | `escrow_fund`: buyer's wallet → the `escrow` account. Counts toward the buyer's daily limits and is monitored like a payment |
+| Mark delivered | seller, with a note | starts the checking time |
+| Release (all or part) | buyer (recent sign-in needed) | `escrow_release`: escrow → seller, less the fee (`ESCROW_FEE_BPS`, 0 by default) |
+| Refund (all or part) | seller, at any time | `escrow_refund`: escrow → buyer |
+| Claim a refund | buyer, if nothing was delivered by the deliver-by date | `escrow_refund` |
+| Auto-release | the server, every 10 minutes | releases what's left once the checking time ends without a dispute |
+
+**Disputes.** Either side can open one with the reason. It stops auto-release and alerts every admin. Under **Admin → Escrow disputes** an admin reads the timeline and notes and splits what's held between the seller and the buyer, with a decision both see. The split must add up to what's held, decisions need a recent sign-in and are audited, and nobody can decide a deal they're part of.
+
+**Other rules.**
+- Both sides need identity level `ESCROW_MIN_KYC_LEVEL`: 0 on test-money servers, 1 otherwise. Frozen accounts and sanctions matches can't use escrow.
+- An account with an open deal can't be closed, and deals are included in the customer's data download.
+- Escrow money is customers' money: safeguarding counts it in what Aurex owes (shown as "held for customers").
+- `ESCROW_ENABLED=false` turns escrow off.
+- **Before real money:** holding money for others as escrow is regulated in most countries. In Kenya, use a licensed escrow provider or a trust account at a bank under a lawyer-drafted escrow agreement, and check whether your payment-service licence from the Central Bank covers it.
 
 ### Accounts and identity verification
 

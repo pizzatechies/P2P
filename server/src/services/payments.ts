@@ -38,7 +38,7 @@ export async function dailyOutflowUsdMinor(ctx: Ctx, userId: string) {
      JOIN accounts a ON a.id = e.account_id
      JOIN journals j ON j.id = e.journal_id
      WHERE a.owner_type = 'user' AND a.user_id = ? AND e.amount < 0
-       AND j.kind IN ('transfer', 'withdrawal', 'card_hold', 'card_capture', 'card_load') AND e.created_at >= ?
+       AND j.kind IN ('transfer', 'withdrawal', 'card_hold', 'card_capture', 'card_load', 'escrow_fund') AND e.created_at >= ?
      GROUP BY e.currency`,
     userId,
     since,
@@ -54,7 +54,7 @@ export async function dailyOutflowUsdMinor(ctx: Ctx, userId: string) {
  * owns the database, so an in-process queue per customer is enough.)
  */
 const outflowQueues = new Map<string, Promise<void>>();
-async function oneAtATime<T>(userId: string, fn: () => Promise<T>): Promise<T> {
+export async function oneAtATime<T>(userId: string, fn: () => Promise<T>): Promise<T> {
   let release!: () => void;
   const gate = new Promise<void>((r) => (release = r));
   const before = outflowQueues.get(userId) ?? Promise.resolve();
@@ -1016,8 +1016,8 @@ export function listActivity(ctx: Ctx, userId: string, opts: { limit?: number; b
       const outgoing = meta.from === userId;
       direction = outgoing ? "out" : "in";
       counterparty = profile(String(outgoing ? meta.to : meta.from));
-    } else if (j.kind === "deposit" || j.kind === "withdrawal_reversal" || j.kind === "card_release" || j.kind === "card_refund" || j.kind === "card_sale" || j.kind === "card_unload") direction = "in";
-    else if (j.kind === "withdrawal" || j.kind === "card_hold" || j.kind === "card_capture" || j.kind === "card_load") direction = "out";
+    } else if (j.kind === "deposit" || j.kind === "withdrawal_reversal" || j.kind === "card_release" || j.kind === "card_refund" || j.kind === "card_sale" || j.kind === "card_unload" || j.kind === "escrow_release" || j.kind === "escrow_refund") direction = "in";
+    else if (j.kind === "withdrawal" || j.kind === "card_hold" || j.kind === "card_capture" || j.kind === "card_load" || j.kind === "escrow_fund") direction = "out";
 
     let status = "completed";
     if (typeof meta.externalId === "string" && j.kind === "withdrawal") {

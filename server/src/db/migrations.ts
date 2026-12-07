@@ -1131,4 +1131,52 @@ export const migrations: Migration[] = [
     created_at TEXT NOT NULL
   );
   `,
+  // 38: Escrow deals between a buyer and a seller, and each deal's timeline.
+  `
+  CREATE TABLE escrows (
+    id              TEXT PRIMARY KEY,
+    ref             TEXT NOT NULL UNIQUE,
+    creator_id      TEXT NOT NULL REFERENCES users(id),
+    buyer_id        TEXT NOT NULL REFERENCES users(id),
+    seller_id       TEXT NOT NULL REFERENCES users(id),
+    title           TEXT NOT NULL,
+    description     TEXT,
+    currency        TEXT NOT NULL,
+    amount          INTEGER NOT NULL CHECK (amount > 0),
+    funded          INTEGER NOT NULL DEFAULT 0,
+    released        INTEGER NOT NULL DEFAULT 0,
+    refunded        INTEGER NOT NULL DEFAULT 0,
+    fees            INTEGER NOT NULL DEFAULT 0,
+    status          TEXT NOT NULL CHECK (status IN ('awaiting_acceptance','awaiting_funding','funded','delivered','disputed','completed','refunded','canceled')),
+    inspection_days INTEGER NOT NULL,
+    deliver_by      TEXT,
+    accepted_at     TEXT,
+    funded_at       TEXT,
+    delivered_at    TEXT,
+    auto_release_at TEXT,
+    disputed_by     TEXT,
+    dispute_reason  TEXT,
+    disputed_at     TEXT,
+    resolved_by     TEXT,
+    resolution      TEXT,
+    closed_at       TEXT,
+    created_at      TEXT NOT NULL,
+    updated_at      TEXT NOT NULL,
+    CHECK (buyer_id <> seller_id),
+    CHECK (released + refunded <= funded)
+  );
+  CREATE INDEX escrows_buyer ON escrows(buyer_id, updated_at);
+  CREATE INDEX escrows_seller ON escrows(seller_id, updated_at);
+  CREATE INDEX escrows_status ON escrows(status, auto_release_at);
+  CREATE TABLE escrow_events (
+    id         TEXT PRIMARY KEY,
+    escrow_id  TEXT NOT NULL REFERENCES escrows(id),
+    actor_id   TEXT,
+    kind       TEXT NOT NULL,
+    message    TEXT,
+    amount     INTEGER,
+    created_at TEXT NOT NULL
+  );
+  CREATE INDEX escrow_events_escrow ON escrow_events(escrow_id, created_at);
+  `,
 ];
