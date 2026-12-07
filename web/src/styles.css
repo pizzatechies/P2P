@@ -81,6 +81,8 @@
 
 * { box-sizing: border-box; }
 html, body { margin: 0; }
+/* Phones keep the text size the page sets (no automatic enlarging when turned sideways). */
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 body {
   background: var(--bg);
   color: var(--text);
@@ -252,6 +254,11 @@ label.field { display: flex; flex-direction: column; gap: 6px; font-size: 13px; 
   background: var(--surface); color: var(--text); font: inherit; font-size: 15px; width: 100%; min-width: 0;
 }
 textarea.input { height: auto; padding: 10px 12px; resize: vertical; line-height: 1.5; }
+/* iPhones zoom the whole page in when a text box under 16px gets focus, and it then no longer fits the
+   screen. 16px on phones stops that. */
+@media (max-width: 860px) {
+  .input, select.input, textarea.input, input:not([type=checkbox]):not([type=radio]):not([type=range]), select, textarea { font-size: 16px !important; }
+}
 .input:focus { outline: none; border-color: var(--focus); box-shadow: 0 0 0 3px color-mix(in srgb, var(--focus) 20%, transparent); }
 .input-group { display: flex; }
 .input-group .input:first-child { border-top-right-radius: 0; border-bottom-right-radius: 0; }
@@ -278,6 +285,24 @@ textarea.input { height: auto; padding: 10px 12px; resize: vertical; line-height
 .table tr:last-child td { border-bottom: 0; }
 .table .r { text-align: right; }
 .table-wrap { overflow-x: auto; position: relative; }
+/* Phones: each table row becomes a small card. stackTables.ts copies the column headings onto the cells
+   (data-label); the row's first cell is its title and the rest sit in two labelled columns. */
+@media screen and (max-width: 640px) {
+  .table-wrap:has(> table[data-stack]) { overflow-x: visible; }
+  table.table[data-stack], table.table[data-stack] > tbody, table.table[data-stack] > tfoot { display: block; width: 100%; }
+  table.table[data-stack] > thead { display: none; }
+  table.table[data-stack] tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 16px; padding: 12px 0; border-bottom: 1px solid var(--border); }
+  table.table[data-stack] > tbody > tr:last-child, table.table[data-stack] > tfoot > tr:last-child { border-bottom: 0; }
+  table.table[data-stack] > tbody + tfoot { border-top: 1px solid var(--border); }
+  table.table[data-stack] td { display: block; min-width: 0; padding: 0; border: 0; text-align: left; overflow-wrap: anywhere; }
+  table.table[data-stack] td::before {
+    content: attr(data-label); display: block; margin-bottom: 2px;
+    font-size: 11px; font-weight: 600; color: var(--text-3); text-transform: uppercase; letter-spacing: 0.04em;
+  }
+  table.table[data-stack] td:first-child, table.table[data-stack] td[data-label=""] { grid-column: 1 / -1; }
+  table.table[data-stack] td:first-child::before, table.table[data-stack] td[data-label=""]::before { display: none; }
+  table.table[data-stack] td:empty { display: none; }
+}
 
 .list { display: flex; flex-direction: column; }
 .list-item { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--border); }

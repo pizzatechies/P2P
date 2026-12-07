@@ -1,4 +1,5 @@
 import { StrictMode, type ReactNode } from "react";
+import { stackTables } from "./stackTables";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { Layout } from "./components/Layout";
@@ -48,6 +49,7 @@ try {
 }
 
 setupPwa();
+stackTables(document.getElementById("root")!);
 
 function RequireAuth({ children }: { children: ReactNode }) {
   const { user, loading } = useAuth();
