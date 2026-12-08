@@ -1,4 +1,6 @@
 import { exportEscrows, openEscrowCount } from "./escrow.js";
+import { exportWallets, walletClosureBlockers } from "./wallets.js";
+import { exportCrypto } from "./cryptoWallet.js";
 import type { Ctx } from "../context.js";
 import { cancelCardsForUser } from "./cards.js";
 import { exportBusiness } from "./business.js";
@@ -215,6 +217,8 @@ export function exportData(ctx: Ctx, userId: string) {
     wallets: accounts.map((a) => ({ currency: a.currency, balance: fromMinor(a.balance, a.currency), openedAt: a.created_at })),
     transactions: ledger.map((l) => ({ date: l.created_at, kind: l.kind, description: l.memo, currency: l.currency, amount: fromMinor(l.amount, l.currency), reference: l.journal_id })),
     escrows: exportEscrows(ctx, userId),
+    savingsGroupAndBusinessWallets: exportWallets(ctx, userId),
+    cryptoWallet: exportCrypto(ctx, userId),
     paymentRequests: q("SELECT id, requester_id AS requesterId, payer_id AS payerId, currency, amount, memo, status, created_at AS createdAt FROM payment_requests WHERE requester_id = ? OR payer_id = ? ORDER BY created_at", userId, userId),
     depositsAndWithdrawals: q("SELECT id, direction, rail, currency, amount, status, created_at AS createdAt, updated_at AS updatedAt FROM external_transfers WHERE user_id = ? ORDER BY created_at", userId),
     connections: q("SELECT id, provider, status, institution, country, created_at AS createdAt FROM linked_connections WHERE user_id = ? ORDER BY created_at", userId),
@@ -263,6 +267,7 @@ export function closureBlockers(ctx: Ctx, userId: string) {
   if (onCard > 0) blockers.push("Move the money on your Aurex card back to your wallet first (Card → Move to wallet).");
   const escrows = openEscrowCount(ctx, userId);
   if (escrows > 0) blockers.push(`Finish or cancel your ${escrows === 1 ? "open escrow deal" : `${escrows} open escrow deals`} first (Escrow).`);
+  blockers.push(...walletClosureBlockers(ctx, userId));
   const pending = one<{ n: number }>(ctx.db, "SELECT COUNT(*) AS n FROM external_transfers WHERE user_id = ? AND status IN ('pending','processing')", userId)!.n;
   if (pending) blockers.push(`Wait for ${pending} deposit${pending === 1 ? "" : "s"} or withdrawal${pending === 1 ? "" : "s"} in progress to finish.`);
   const broker = one<{ broker: string }>(ctx.db, "SELECT broker FROM trading_accounts WHERE user_id = ?", userId)?.broker;

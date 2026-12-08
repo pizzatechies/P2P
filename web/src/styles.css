@@ -147,6 +147,28 @@ code, .mono { font-family: var(--mono); font-size: 0.92em; }
 .escrow-timeline li::before { content: ""; position: absolute; left: -24px; top: 4px; width: 10px; height: 10px; border-radius: 50%; background: var(--surface); border: 2px solid var(--brand); }
 .escrow-timeline li.disputed::before { border-color: var(--bad); }
 .escrow-timeline li.released::before, .escrow-timeline li.auto_released::before { background: var(--good); border-color: var(--good); }
+
+/* Savings, group, business and crypto wallets. Each colour is an accent stripe; text stays on the
+   surface colour so contrast holds in both themes. */
+.wallet-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 12px; }
+.wallet-tile { --accent: var(--brand); display: flex; flex-direction: column; gap: 6px; padding: 14px 14px 12px; border-radius: var(--radius); border: 1px solid var(--border); border-top: 4px solid var(--accent); background: var(--surface); color: inherit; text-decoration: none; min-width: 0; }
+.wallet-tile:hover { text-decoration: none; background: var(--surface-2); }
+.wallet-kind { font-size: 12px; font-weight: 600; color: var(--text-3); text-transform: uppercase; letter-spacing: 0.04em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wallet-name { font-weight: 650; overflow-wrap: anywhere; }
+.wallet-balance { font-size: 22px; font-weight: 750; }
+.wallet-progress { height: 8px; border-radius: 999px; background: var(--surface-3); overflow: hidden; }
+.wallet-progress span { display: block; height: 100%; border-radius: inherit; background: var(--accent, var(--brand)); }
+.wallet-hero { --accent: var(--brand); border-top: 4px solid var(--accent); }
+.wallet-invite { align-items: center; flex-wrap: wrap; margin-bottom: 12px; }
+.wallet-swatch { width: 30px; height: 30px; border-radius: 50%; border: 2px solid var(--surface); box-shadow: 0 0 0 1px var(--border); background: var(--accent); cursor: pointer; padding: 0; }
+.wallet-swatch.on { box-shadow: 0 0 0 2px var(--text); }
+.c-gold { --accent: #d4af37; }
+.c-green { --accent: #2f9e44; }
+.c-blue { --accent: #3b7dd8; }
+.c-purple { --accent: #8a5cd1; }
+.c-rose { --accent: #d6457a; }
+.c-slate { --accent: #64748b; }
+.c-crypto { --accent: #f7931a; }
 .app-menu-maker { margin: 2px 0 0; text-align: center; font-size: 12px; color: var(--text-3); }
 .nav-link {
   display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: var(--radius-sm);

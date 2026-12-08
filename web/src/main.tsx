@@ -6,6 +6,7 @@ import { Layout } from "./components/Layout";
 import { AccountPage } from "./pages/Account";
 import { CardPage } from "./pages/Card";
 import { EscrowDetailPage, EscrowPage } from "./pages/Escrow";
+import { CryptoPage, WalletDetailPage } from "./pages/Wallets";
 import { AdminPage } from "./pages/Admin";
 import { AdminUserPage } from "./pages/AdminUser";
 import { StatementPage } from "./pages/Statement";
@@ -119,6 +120,8 @@ void initNative().finally(() => createRoot(document.getElementById("root")!).ren
             <Route path="/app" element={<RequireAuth><Layout /></RequireAuth>}>
               <Route index element={<DashboardPage />} />
               <Route path="wallet" element={<WalletPage />} />
+              <Route path="wallet/crypto" element={<CryptoPage />} />
+              <Route path="wallet/:id" element={<WalletDetailPage />} />
               <Route path="connections" element={<ConnectionsPage />} />
               <Route path="payments" element={<PaymentsPage />} />
               <Route path="ai" element={<AIHubPage />} />

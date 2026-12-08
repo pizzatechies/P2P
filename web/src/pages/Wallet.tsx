@@ -7,6 +7,7 @@ import { Empty, StatusPill } from "../components/ui";
 import { money, timeAgo } from "../format";
 import { useAuth, useLoad, useToast } from "../state";
 import type { Activity, Balance } from "../types";
+import { WalletsSection } from "./Wallets";
 
 interface ExternalTransfer {
   id: string;
@@ -103,6 +104,8 @@ export function WalletPage() {
         ))}
         {!balances.data && <div className="card skeleton" style={{ height: 92 }} />}
       </div>
+
+      <WalletsSection onMoneyMoved={() => balances.reload()} />
 
       <div className="grid grid-3">
         <div className="card span-2">

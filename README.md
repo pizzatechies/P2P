@@ -165,12 +165,13 @@ Alerts appear under **Admin → Monitoring alerts** and on the customer's admin 
 
 - **Register where the money is held:** safeguarding bank accounts, mobile-money (e.g. an M-Pesa paybill) and provider balances. Account numbers are stored encrypted, and viewing one is audited.
 - **Record balances:** type them in from statements, or fetch them from **Stripe**, **Wise**, **Flutterwave** and **Airtel Money** with the server's keys.
-- **Reconciliation** compares, per currency, what Aurex owes (every customer wallet, withdrawals not yet paid out, and money held in escrow or on cards) with the latest balances held:
+- **Reconciliation** compares, per currency, what Aurex owes (every customer wallet, including savings, group and business wallets, withdrawals not yet paid out, and money held in escrow or on cards) with the latest balances held:
   - The result is **covered**, **shortfall** or **not verified** (no account, or a balance older than `SAFEGUARDING_STALE_HOURS`, 48).
   - It runs every 6 hours and on demand. Results are stored and can't be changed, and a shortfall alerts every admin.
 - **Income to move out:** fees and FX income belong to the business. After moving them from the safeguarding account to the operating account at the bank, record the sweep, which posts an `income_sweep` journal so the books keep matching the money held.
 - **Who holds customers' assets:**
   - Wallet and escrow money is held by Aurex (safeguarded).
+  - Crypto in Aurex crypto wallets is listed separately: it isn't e-money, so safeguarding doesn't cover it, and it stays out of the reconciliation.
   - Stocks and crypto on real accounts are held by the customer's own Alpaca account.
   - Linked accounts stay at their bank or broker (read-only).
   - Demo money is virtual.
@@ -213,6 +214,36 @@ Escrow lets two Aurex customers trade safely: the buyer's money is held until th
 - Escrow money is customers' money: safeguarding counts it in what Aurex owes (shown as "held for customers").
 - `ESCROW_ENABLED=false` turns escrow off.
 - **Before real money:** holding money for others as escrow is regulated in most countries. In Kenya, use a licensed escrow provider or a trust account at a bank under a lawyer-drafted escrow agreement, and check whether your payment-service licence from the Central Bank covers it.
+
+### Savings, group, business and crypto wallets
+
+Next to the main wallet, customers can open more wallets (**Wallet → Your wallets**). Each holds one currency. Moving money between them and the main wallet is free.
+
+| Wallet | Who | What it does |
+|---|---|---|
+| **Savings** | just the owner | A goal and target date with progress, an optional **lock** (nothing comes out until the date; it can be extended but never shortened or removed, up to 5 years) and **auto-save** from the main wallet every day, week or month. A save there isn't money for is skipped and the customer is told. Auto-save stops by itself when the goal is reached. |
+| **Group (chama)** | owner, admins, members | Members **contribute** from their main wallets, optionally against a weekly or monthly contribution, and everyone sees who's paid this period. Money leaves only as a **payout** to someone's main wallet once 1 to 10 admins approve (set by the owner). The person who asked can never approve their own payout, so no one person can move the group's money. |
+| **Business** | owner, admins, members, viewers | For approved business accounts only. The owner adds money; the owner and admins pay people straight away up to an optional **approval limit**, and above it (or when an admin pays themselves) a second admin must approve. Members ask for payments, viewers only see. |
+| **Crypto** | one per customer | Buy BTC, ETH, SOL, USDT or USDC with money from any main wallet, sell back to any currency, and send to other Aurex customers instantly and for free. Prices are Coinbase's public prices (simulated on test servers); USDT and USDC count as $1. Buying and selling carry `CRYPTO_FEE_BPS` (1% by default). There are no blockchain deposits or withdrawals. |
+
+How the money moves:
+
+| Step | Who | Ledger |
+|---|---|---|
+| Add money / move out | savings owner, business owner (not while locked) | `wallet_move`: main wallet ↔ the wallet's account |
+| Contribute | group members (recent sign-in needed) | `wallet_contribution`: main wallet → group. Counts toward the member's daily limits and is monitored like a payment |
+| Pay out | when approved (recent sign-in needed to approve) | `wallet_payout`: wallet → the recipient's main wallet. Business payouts count toward the business owner's limits; every payout is monitored |
+| Buy / sell crypto | the customer | `crypto_buy` / `crypto_sell`: main wallet ↔ the `crypto` desk account, fee to `fees`, and the asset between the desk and the customer's crypto wallet |
+| Send crypto | the customer (recent sign-in needed) | `crypto_send`: crypto wallet → their crypto wallet. Counts toward daily limits at its dollar value |
+
+- Every wallet has its own ledger account per currency or asset (owner type `wallet`). Balances can't go negative, and the ledger, the trial balance (as customer funds), safeguarding, reconciliation and the admin's customer totals all count wallet money as customer money. The `crypto` desk account can go negative in an asset, like the FX account, and sits with FX in the trial balance.
+- Payouts wait until there's enough in the wallet; an approval that would overdraw it is refused and the request stays open. Leaving or being removed cancels the payouts you asked for, and closing a wallet (only when it's empty) cancels everything still waiting.
+- Everyone involved is notified: invitations, payouts waiting for approval, approvals, rejections, money received, rule changes and skipped auto-saves.
+- A customer can't close their account while they own a wallet with money in it, hold crypto, or belong to someone else's group or business wallet. The data export includes every wallet and the crypto wallet's history, and the admin's customer page lists them.
+- Group and business wallets and the crypto wallet need identity level `WALLETS_MIN_KYC_LEVEL` (0 on test-money servers, 1 otherwise). Frozen accounts and sanctions matches can't use them. `WALLETS_MAX_PER_USER` (20) caps open wallets, and `WALLETS_ENABLED=false` turns all of it off.
+- **Before real money:**
+  - Group wallets hold money for a group; check whether your payment-service licence covers that, and whether a registered chama should use its own bank account instead.
+  - Crypto is off on any server with a real payment rail until `CRYPTO_WALLET_ENABLED=true` is set, because the customers' crypto must actually be held for them. In Kenya that means a virtual asset service provider licence under the VASP Act 2025, or working through a licensed custodian, with the desk's position covered by crypto it holds there.
 
 ### Accounts and identity verification
 

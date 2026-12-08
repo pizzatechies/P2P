@@ -3,7 +3,7 @@ import { all, nowIso, one, run } from "../db/index.js";
 import { decryptSecret, encryptSecret } from "../lib/crypto.js";
 import { badRequest, notFound, unprocessable } from "../lib/errors.js";
 import { newId } from "../lib/ids.js";
-import { assertCurrency, fromMinor, toMinor } from "../lib/money.js";
+import { assertCurrency, CRYPTO_CODES, fromMinor, isCrypto, toMinor } from "../lib/money.js";
 import { postJournal, systemAccount } from "./ledger.js";
 import { notifyAdmins } from "./monitoring.js";
 import { railFetch } from "./rails/http.js";
@@ -252,10 +252,11 @@ function owedByCurrency(ctx: Ctx) {
   const rows = all<{ currency: string; wallets: number; clearing: number; holding: number }>(
     ctx.db,
     `SELECT currency,
-            SUM(CASE WHEN owner_type = 'user' THEN balance ELSE 0 END) AS wallets,
+            SUM(CASE WHEN owner_type IN ('user', 'wallet') THEN balance ELSE 0 END) AS wallets,
             SUM(CASE WHEN owner_type = 'system' AND code = 'clearing' THEN balance ELSE 0 END) AS clearing,
             SUM(CASE WHEN owner_type = 'system' AND code IN ('escrow', 'card_holds') THEN balance ELSE 0 END) AS holding
-     FROM accounts GROUP BY currency`,
+     FROM accounts WHERE currency NOT IN (${CRYPTO_CODES.map(() => "?").join(",")}) GROUP BY currency`,
+    ...CRYPTO_CODES,
   );
   return new Map(rows.map((r) => [r.currency, { wallets: r.wallets, clearing: r.clearing, holding: r.holding }]));
 }
@@ -392,15 +393,22 @@ export function unsweptIncome(ctx: Ctx) {
 
 /** Who holds which of the customers' assets: what Aurex must safeguard and what others hold. */
 export function customerAssets(ctx: Ctx) {
-  const wallets = all<{ currency: string; total: number; holders: number }>(
+  // Main wallets and the savings, group and business wallets: all of it is customer money.
+  const holdings = all<{ currency: string; total: number; holders: number }>(
     ctx.db,
-    "SELECT currency, SUM(balance) AS total, SUM(CASE WHEN balance > 0 THEN 1 ELSE 0 END) AS holders FROM accounts WHERE owner_type = 'user' GROUP BY currency HAVING total <> 0 ORDER BY currency",
+    `SELECT a.currency, SUM(a.balance) AS total, COUNT(DISTINCT CASE WHEN a.balance > 0 THEN COALESCE(a.user_id, w.owner_id) END) AS holders
+     FROM accounts a LEFT JOIN wallets w ON w.id = a.wallet_id
+     WHERE a.owner_type IN ('user', 'wallet') GROUP BY a.currency HAVING total <> 0 ORDER BY a.currency`,
   );
+  const wallets = holdings.filter((h) => !isCrypto(h.currency));
+  const crypto = holdings.filter((h) => isCrypto(h.currency));
   const brokerage = one<{ n: number }>(ctx.db, "SELECT COUNT(*) AS n FROM trading_accounts WHERE broker = 'alpaca'")!;
   const linked = one<{ n: number; users: number }>(ctx.db, "SELECT COUNT(*) AS n, COUNT(DISTINCT user_id) AS users FROM linked_connections WHERE status = 'active'")!;
   const demo = one<{ cash: number | null; accounts: number }>(ctx.db, "SELECT SUM(cash_cents) AS cash, COUNT(*) AS accounts FROM trading_accounts WHERE broker = 'paper'")!;
   return {
     wallets: wallets.map((w) => ({ currency: w.currency, total: fromMinor(w.total, w.currency), holders: w.holders, custodian: "Aurex (safeguarded)" })),
+    // Crypto isn't e-money, so safeguarding doesn't cover it; a real-money server needs a crypto custodian first.
+    crypto: crypto.map((c) => ({ asset: c.currency, total: fromMinor(c.total, c.currency), holders: c.holders, custodian: "Aurex's crypto desk (no outside custodian yet)" })),
     brokerageAccounts: { connected: brokerage.n, custodian: "Alpaca Securities (the customer's own account)" },
     linkedAccounts: { connections: linked.n, customers: linked.users, custodian: "The customer's own bank, broker or wallet (read-only)" },
     demo: { accounts: demo.accounts, virtualCash: fromMinor(demo.cash ?? 0, "USD"), custodian: "None: virtual money with no value" },

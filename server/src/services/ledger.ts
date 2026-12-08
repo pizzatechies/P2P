@@ -3,7 +3,7 @@ import { sealJournal } from "./integrity.js";
 import { all, nowIso, one, run, tx } from "../db/index.js";
 import { HttpError } from "../lib/errors.js";
 import { newId } from "../lib/ids.js";
-import { assertCurrency } from "../lib/money.js";
+import { assertAsset } from "../lib/money.js";
 
 /**
  * Double-entry ledger.
@@ -22,8 +22,13 @@ import { assertCurrency } from "../lib/money.js";
  *   card_settlement - card payments settled with the card issuer (paid out of the operator's issuing balance).
  *   card_funding    - money customers have loaded onto prepaid cards (Bitnob): the total of those cards' balances.
  *   escrow          - buyers' money held in escrow deals until it's released to the seller or refunded.
+ *   crypto          - the house side of crypto purchases and sales (like fx, it can go negative).
+ *
+ * Wallet accounts (owner_type 'wallet') hold the money in savings, group and business wallets and the
+ * assets in crypto wallets: one account per wallet per currency or asset. That money belongs to the
+ * wallet's owner or, for a group wallet, to its members together, so it counts as customer money.
  */
-export type SystemAccountCode = "external" | "clearing" | "fees" | "fx" | "card_holds" | "card_settlement" | "card_funding" | "escrow";
+export type SystemAccountCode = "external" | "clearing" | "fees" | "fx" | "card_holds" | "card_settlement" | "card_funding" | "escrow" | "crypto";
 
 export interface Posting {
   accountId: string;
@@ -43,9 +48,10 @@ export interface JournalInput {
 
 export interface AccountRow {
   id: string;
-  owner_type: "user" | "system";
+  owner_type: "user" | "system" | "wallet";
   user_id: string | null;
   code: string | null;
+  wallet_id: string | null;
   currency: string;
   balance: number;
   allow_negative: number;
@@ -68,7 +74,7 @@ export class InsufficientFundsError extends HttpError {
 }
 
 export function userAccount(ctx: Ctx, userId: string, currency: string): AccountRow {
-  const ccy = assertCurrency(currency).code;
+  const ccy = assertAsset(currency).code;
   const existing = one<AccountRow>(
     ctx.db,
     "SELECT * FROM accounts WHERE owner_type = 'user' AND user_id = ? AND currency = ?",
@@ -89,7 +95,7 @@ export function userAccount(ctx: Ctx, userId: string, currency: string): Account
 }
 
 export function systemAccount(ctx: Ctx, code: SystemAccountCode, currency: string): AccountRow {
-  const ccy = assertCurrency(currency).code;
+  const ccy = assertAsset(currency).code;
   const existing = one<AccountRow>(
     ctx.db,
     "SELECT * FROM accounts WHERE owner_type = 'system' AND code = ? AND currency = ?",
@@ -98,7 +104,7 @@ export function systemAccount(ctx: Ctx, code: SystemAccountCode, currency: strin
   );
   if (existing) return existing;
   const id = newId("acct");
-  const allowNegative = code === "external" || code === "fx" || code === "card_settlement" ? 1 : 0;
+  const allowNegative = code === "external" || code === "fx" || code === "card_settlement" || code === "crypto" ? 1 : 0;
   run(
     ctx.db,
     "INSERT INTO accounts (id, owner_type, code, currency, allow_negative, created_at) VALUES (?, 'system', ?, ?, ?, ?)",
@@ -109,6 +115,27 @@ export function systemAccount(ctx: Ctx, code: SystemAccountCode, currency: strin
     nowIso(),
   );
   return one<AccountRow>(ctx.db, "SELECT * FROM accounts WHERE id = ?", id)!;
+}
+
+/** The ledger account holding one currency (or crypto asset) of a wallet; never overdrawn. */
+export function walletAccount(ctx: Ctx, walletId: string, currency: string): AccountRow {
+  const ccy = assertAsset(currency).code;
+  const existing = one<AccountRow>(ctx.db, "SELECT * FROM accounts WHERE owner_type = 'wallet' AND wallet_id = ? AND currency = ?", walletId, ccy);
+  if (existing) return existing;
+  const id = newId("acct");
+  run(
+    ctx.db,
+    "INSERT INTO accounts (id, owner_type, wallet_id, currency, allow_negative, created_at) VALUES (?, 'wallet', ?, ?, 0, ?)",
+    id,
+    walletId,
+    ccy,
+    nowIso(),
+  );
+  return one<AccountRow>(ctx.db, "SELECT * FROM accounts WHERE id = ?", id)!;
+}
+
+export function walletBalance(ctx: Ctx, walletId: string, currency: string): number {
+  return one<{ balance: number }>(ctx.db, "SELECT balance FROM accounts WHERE owner_type = 'wallet' AND wallet_id = ? AND currency = ?", walletId, currency.toUpperCase())?.balance ?? 0;
 }
 
 export function findJournalByIdempotencyKey(ctx: Ctx, initiatorId: string, key: string) {

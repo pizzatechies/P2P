@@ -32,6 +32,37 @@ const list: CurrencyInfo[] = [
 export const CURRENCIES: Record<string, CurrencyInfo> = Object.fromEntries(list.map((c) => [c.code, c]));
 export const CURRENCY_CODES = list.map((c) => c.code);
 
+/**
+ * Crypto assets the crypto wallet can hold. They live in the ledger like currencies, in their own
+ * smallest units (satoshis for bitcoin), but fiat flows (deposits, withdrawals, conversion, payments)
+ * only accept the currencies above. ETH and SOL are kept to 8 decimals so amounts stay exact integers.
+ */
+export interface CryptoAssetInfo extends CurrencyInfo {
+  /** The USD pair the price comes from, or null for a dollar stablecoin priced at $1. */
+  pair: string | null;
+}
+const cryptoList: CryptoAssetInfo[] = [
+  { code: "BTC", name: "Bitcoin", symbol: "₿", decimals: 8, pair: "BTC-USD" },
+  { code: "ETH", name: "Ethereum", symbol: "Ξ", decimals: 8, pair: "ETH-USD" },
+  { code: "SOL", name: "Solana", symbol: "SOL", decimals: 8, pair: "SOL-USD" },
+  { code: "USDT", name: "Tether (USDT)", symbol: "USDT", decimals: 6, pair: null },
+  { code: "USDC", name: "USD Coin (USDC)", symbol: "USDC", decimals: 6, pair: null },
+];
+export const CRYPTO_ASSETS: Record<string, CryptoAssetInfo> = Object.fromEntries(cryptoList.map((c) => [c.code, c]));
+export const CRYPTO_CODES = cryptoList.map((c) => c.code);
+export const isCrypto = (code: string) => Boolean(CRYPTO_ASSETS[code?.toUpperCase?.()]);
+
+export function assertCryptoAsset(code: string): CryptoAssetInfo {
+  const info = CRYPTO_ASSETS[code?.toUpperCase?.()];
+  if (!info) throw badRequest(`Unsupported crypto asset: ${code}. Use ${CRYPTO_CODES.join(", ")}`);
+  return info;
+}
+
+/** A currency or a crypto asset: what a ledger account can hold. */
+export function assertAsset(code: string): CurrencyInfo {
+  return CURRENCIES[code?.toUpperCase?.()] ?? assertCryptoAsset(code);
+}
+
 export function assertCurrency(code: string): CurrencyInfo {
   const info = CURRENCIES[code?.toUpperCase?.()];
   if (!info) throw badRequest(`Unsupported currency: ${code}`);
@@ -43,7 +74,7 @@ export function assertCurrency(code: string): CurrencyInfo {
  * floating-point arithmetic. Rejects negative values, garbage and too many decimal places.
  */
 export function toMinor(amount: string | number, currency: string): number {
-  const { decimals } = assertCurrency(currency);
+  const { decimals } = assertAsset(currency);
   const str = typeof amount === "number" ? String(amount) : amount.trim();
   const m = /^(\d{1,15})(?:\.(\d+))?$/.exec(str);
   if (!m) throw badRequest("Amount must be a positive number like 25 or 25.50");
@@ -58,7 +89,7 @@ export function toMinor(amount: string | number, currency: string): number {
 
 /** Formats integer minor units as a plain decimal string, e.g. 1234 USD -> "12.34". */
 export function fromMinor(minor: number, currency: string): string {
-  const { decimals } = assertCurrency(currency);
+  const { decimals } = assertAsset(currency);
   if (decimals === 0) return String(minor);
   const sign = minor < 0 ? "-" : "";
   const abs = Math.abs(minor);

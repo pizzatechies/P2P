@@ -158,6 +158,20 @@ const EnvSchema = z.object({
   ESCROW_MAX_INSPECTION_DAYS: z.coerce.number().int().min(1).max(60).default(14),
   /** Identity level needed to take part in escrow. Default 1, or 0 on a test-money server. */
   ESCROW_MIN_KYC_LEVEL: z.preprocess((v) => (v === "" ? undefined : v), z.coerce.number().int().min(0).max(2).optional()),
+  // ---- Wallets: savings, group (chama), business and crypto wallets beside the main wallet ----
+  WALLETS_ENABLED: bool.default(true),
+  /** Identity level needed for group and business wallets and the crypto wallet. Default 1, or 0 on a test-money server. */
+  WALLETS_MIN_KYC_LEVEL: z.preprocess((v) => (v === "" ? undefined : v), z.coerce.number().int().min(0).max(2).optional()),
+  /** Most savings, group and business wallets one person can have open. */
+  WALLETS_MAX_PER_USER: z.coerce.number().int().min(1).max(100).default(20),
+  /**
+   * The crypto wallet (buy, sell and hold crypto, and send it to other Aurex users). Holding crypto for
+   * customers needs a virtual-asset licence or a licensed custody partner, so it's on by default only
+   * on a test-money server (every payment rail is "sandbox").
+   */
+  CRYPTO_WALLET_ENABLED: z.preprocess((v) => (v === "" ? undefined : v), bool.optional()),
+  /** Fee on crypto purchases and sales, in basis points (100 = 1%). */
+  CRYPTO_FEE_BPS: z.coerce.number().int().min(0).max(1000).default(100),
   /** Signing secret of the webhook endpoint /api/webhooks/stripe-issuing (real-time authorisations). */
   STRIPE_ISSUING_WEBHOOK_SECRET: optionalString,
   /** Publishable key, so the app can show card numbers in Stripe's secure fields (never on Aurex's servers). */
@@ -459,6 +473,8 @@ export interface Config extends Env {
   cardIssuer: "stripe" | "sandbox" | "bitnob" | null;
   cardMinKycLevel: number;
   escrowMinKycLevel: number;
+  walletsMinKycLevel: number;
+  cryptoWallet: boolean;
   /** The demo banks in Connections are offered (test-money servers only). */
   demoInstitutions: boolean;
   cryptoData: "coinbase" | "simulated";
@@ -580,6 +596,8 @@ export function loadConfig(source: NodeJS.ProcessEnv = process.env): Config {
     ),
     cardIssuer,
     escrowMinKycLevel: env.ESCROW_MIN_KYC_LEVEL ?? (rails.every((r) => r === "sandbox") ? 0 : 1),
+    walletsMinKycLevel: env.WALLETS_MIN_KYC_LEVEL ?? (rails.every((r) => r === "sandbox") ? 0 : 1),
+    cryptoWallet: env.WALLETS_ENABLED && (env.CRYPTO_WALLET_ENABLED ?? rails.every((r) => r === "sandbox")),
     demoInstitutions: rails.includes("sandbox") && (env.DEMO_INSTITUTIONS ?? true),
     cardMinKycLevel: env.CARD_MIN_KYC_LEVEL ?? (cardIssuer === "sandbox" ? 0 : 2),
     previousMasterKeys: list(env.MASTER_KEY_PREVIOUS).map((k) => createHash("sha256").update(k).digest()),

@@ -21,6 +21,8 @@ export function metaRoutes(ctx: Ctx) {
         // null when escrow is switched off
         escrowBps: ctx.config.ESCROW_ENABLED ? ctx.config.ESCROW_FEE_BPS : null,
         merchantBps: ctx.config.MERCHANT_FEE_BPS,
+        // null when the crypto wallet is switched off
+        cryptoBps: ctx.config.cryptoWallet ? ctx.config.CRYPTO_FEE_BPS : null,
       },
       limits: {
         maxTxUsd: ctx.config.MAX_TX_USD,

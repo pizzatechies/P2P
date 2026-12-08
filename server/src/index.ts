@@ -11,6 +11,7 @@ import { startKycRefreshJob } from "./services/kycRefresh.js";
 import { startRetentionJob } from "./services/retention.js";
 import { startCardJob } from "./services/cards.js";
 import { startEscrowJob } from "./services/escrow.js";
+import { startWalletJobs } from "./services/wallets.js";
 import { notifyAdmins } from "./services/monitoring.js";
 import { startAutopilotScheduler } from "./services/trading/autopilot.js";
 import { startPortfolioSnapshots } from "./services/trading/index.js";
@@ -30,6 +31,7 @@ const stopKycRefresh = startKycRefreshJob(ctx);
 const stopRetention = startRetentionJob(ctx);
 const stopCards = startCardJob(ctx);
 const stopEscrow = startEscrowJob(ctx);
+const stopWallets = startWalletJobs(ctx);
 
 const server = app.listen(config.PORT, config.HOST, () => {
   console.log(`[aurex] API listening on http://${config.HOST === "0.0.0.0" ? "localhost" : config.HOST}:${config.PORT} (${config.NODE_ENV})`);
@@ -48,6 +50,7 @@ function shutdown(signal: string) {
   stopIntegrity();
   stopCards();
   stopEscrow();
+  stopWallets();
   stopSanctions();
   stopRenewals();
   stopPepRescreen();

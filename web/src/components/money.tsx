@@ -786,6 +786,16 @@ function describe(a: Activity) {
       return a.memo ?? "Escrow refund";
     case "card_unload":
       return "Back from your card";
+    case "wallet_move":
+      return a.memo ?? (a.direction === "in" ? "From a savings wallet" : "To a savings wallet");
+    case "wallet_contribution":
+      return a.memo ?? "Group contribution";
+    case "wallet_payout":
+      return a.memo ?? "Wallet payout";
+    case "crypto_buy":
+      return a.memo ?? "Bought crypto";
+    case "crypto_sell":
+      return a.memo ?? "Sold crypto";
     default:
       return a.kind;
   }

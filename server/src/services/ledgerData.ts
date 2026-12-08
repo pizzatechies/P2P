@@ -19,7 +19,9 @@ const dayStart = (d: string) => `${d}T00:00:00.000Z`;
 const addDays = (d: string, n: number) => new Date(Date.parse(dayStart(d)) + n * 86_400_000).toISOString().slice(0, 10);
 const todayUtc = () => new Date().toISOString().slice(0, 10);
 
-const GROUP_SQL = "CASE WHEN a.owner_type = 'user' THEN 'customer' ELSE a.code END";
+// Savings, group, business and crypto wallets are customer money like main wallets; the crypto desk
+// converts like the FX desk, so it sits with FX.
+const GROUP_SQL = "CASE WHEN a.owner_type IN ('user', 'wallet') THEN 'customer' WHEN a.code = 'crypto' THEN 'fx' ELSE a.code END";
 
 type Totals = Record<Group, number>;
 const emptyTotals = (): Totals => ({ customer: 0, external: 0, clearing: 0, fees: 0, fx: 0 });
@@ -206,7 +208,7 @@ export function trialBalance(ctx: Ctx, asOf?: string) {
     ctx.db,
     `SELECT e.currency, COUNT(*) AS n FROM (
        SELECT e.account_id, e.currency, SUM(e.amount) AS bal FROM entries e JOIN accounts a ON a.id = e.account_id
-       WHERE a.owner_type = 'user' AND e.created_at < ? GROUP BY e.account_id
+       WHERE a.owner_type IN ('user', 'wallet') AND e.created_at < ? GROUP BY e.account_id
      ) e WHERE e.bal <> 0 GROUP BY e.currency`,
     before,
   );
@@ -344,18 +346,21 @@ export function journalDetail(ctx: Ctx, id: string) {
     amount: number;
     currency: string;
     created_at: string;
-    owner_type: "user" | "system";
+    owner_type: "user" | "system" | "wallet";
     code: string | null;
     user_id: string | null;
+    wallet_id: string | null;
+    wallet_name: string | null;
     handle: string | null;
     display_name: string | null;
     account_number: string | null;
     balance_after: number;
   }>(
     ctx.db,
-    `SELECT e.id, e.account_id, e.amount, e.currency, e.created_at, a.owner_type, a.code, a.user_id, u.handle, u.display_name, u.account_number,
+    `SELECT e.id, e.account_id, e.amount, e.currency, e.created_at, a.owner_type, a.code, COALESCE(a.user_id, w.owner_id) AS user_id, u.handle, u.display_name, u.account_number,
+            a.wallet_id, w.name AS wallet_name,
             (SELECT SUM(e2.amount) FROM entries e2 WHERE e2.account_id = e.account_id AND e2.id <= e.id) AS balance_after
-     FROM entries e JOIN accounts a ON a.id = e.account_id LEFT JOIN users u ON u.id = a.user_id
+     FROM entries e JOIN accounts a ON a.id = e.account_id LEFT JOIN wallets w ON w.id = a.wallet_id LEFT JOIN users u ON u.id = COALESCE(a.user_id, w.owner_id)
      WHERE e.journal_id = ? ORDER BY e.id`,
     id,
   );
@@ -387,8 +392,11 @@ export function journalDetail(ctx: Ctx, id: string) {
       id: e.id,
       account:
         e.owner_type === "user"
-          ? { kind: "customer" as const, userId: e.user_id, handle: e.handle, name: e.display_name, accountNumber: e.account_number }
-          : { kind: e.code as Group, userId: null, handle: null, name: null, accountNumber: null },
+          ? { kind: "customer" as const, userId: e.user_id, handle: e.handle, name: e.display_name, accountNumber: e.account_number, wallet: null }
+          : e.owner_type === "wallet"
+            ? // A savings, group, business or crypto wallet: shown with the customer who owns it.
+              { kind: "customer" as const, userId: e.user_id, handle: e.handle, name: e.display_name, accountNumber: e.account_number, wallet: { id: e.wallet_id, name: e.wallet_name } }
+            : { kind: e.code as Group, userId: null, handle: null, name: null, accountNumber: null, wallet: null },
       currency: e.currency,
       amount: fromMinor(e.amount, e.currency),
       balanceAfter: fromMinor(e.balance_after, e.currency),
@@ -422,7 +430,8 @@ export function entriesCsv(ctx: Ctx, from: string, to: string, kind?: string) {
   }>(
     ctx.db,
     `SELECT e.created_at, e.journal_id, j.kind, j.memo, e.id AS entry_id, a.owner_type, a.code, u.handle, u.account_number, e.currency, e.amount
-     FROM entries e JOIN journals j ON j.id = e.journal_id JOIN accounts a ON a.id = e.account_id LEFT JOIN users u ON u.id = a.user_id
+     FROM entries e JOIN journals j ON j.id = e.journal_id JOIN accounts a ON a.id = e.account_id
+     LEFT JOIN wallets w ON w.id = a.wallet_id LEFT JOIN users u ON u.id = COALESCE(a.user_id, w.owner_id)
      WHERE e.created_at >= ? AND e.created_at < ? ${kind ? "AND j.kind = ?" : ""} ORDER BY e.id LIMIT 200000`,
     ...(kind ? [dayStart(from), dayStart(addDays(to, 1)), kind] : [dayStart(from), dayStart(addDays(to, 1))]),
   );
@@ -434,7 +443,7 @@ export function entriesCsv(ctx: Ctx, from: string, to: string, kind?: string) {
       r.kind,
       r.memo ?? "",
       r.entry_id,
-      r.owner_type === "user" ? "customer" : r.code,
+      r.owner_type === "user" ? "customer" : r.owner_type === "wallet" ? "customer wallet" : r.code === "crypto" ? "fx" : r.code,
       r.handle ?? "",
       r.account_number ?? "",
       r.currency,

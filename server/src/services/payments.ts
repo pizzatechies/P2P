@@ -38,13 +38,33 @@ export async function dailyOutflowUsdMinor(ctx: Ctx, userId: string) {
      JOIN accounts a ON a.id = e.account_id
      JOIN journals j ON j.id = e.journal_id
      WHERE a.owner_type = 'user' AND a.user_id = ? AND e.amount < 0
-       AND j.kind IN ('transfer', 'withdrawal', 'card_hold', 'card_capture', 'card_load', 'escrow_fund') AND e.created_at >= ?
+       AND j.kind IN ('transfer', 'withdrawal', 'card_hold', 'card_capture', 'card_load', 'escrow_fund', 'wallet_contribution', 'crypto_buy') AND e.created_at >= ?
      GROUP BY e.currency`,
     userId,
     since,
   );
-  let usedUsd = 0;
-  for (const o of outflows) usedUsd += await toUsdMinor(ctx, o.currency, o.total);
+  // Payments out of business wallets count toward the business's own limits.
+  const fromWallets = all<{ currency: string; total: number }>(
+    ctx.db,
+    `SELECT e.currency, -SUM(e.amount) AS total
+     FROM entries e
+     JOIN accounts a ON a.id = e.account_id
+     JOIN wallets w ON w.id = a.wallet_id
+     JOIN journals j ON j.id = e.journal_id
+     WHERE a.owner_type = 'wallet' AND w.owner_id = ? AND w.kind = 'business' AND e.amount < 0 AND j.kind = 'wallet_payout' AND e.created_at >= ?
+     GROUP BY e.currency`,
+    userId,
+    since,
+  );
+  // Crypto sent to other people, at its dollar value when it was sent.
+  const cryptoSent = one<{ usd: number | null }>(
+    ctx.db,
+    "SELECT SUM(CAST(json_extract(metadata, '$.usdMinor') AS INTEGER)) AS usd FROM journals WHERE kind = 'crypto_send' AND initiator_id = ? AND created_at >= ?",
+    userId,
+    since,
+  )?.usd ?? 0;
+  let usedUsd = cryptoSent;
+  for (const o of [...outflows, ...fromWallets]) usedUsd += await toUsdMinor(ctx, o.currency, o.total);
   return usedUsd;
 }
 
@@ -71,8 +91,12 @@ export async function oneAtATime<T>(userId: string, fn: () => Promise<T>): Promi
 
 /** Per-payment and 24-hour limits, which depend on the user's verification level (or an admin override). */
 export async function checkLimits(ctx: Ctx, userId: string, currency: string, amountMinor: number) {
+  return checkLimitsUsd(ctx, userId, await toUsdMinor(ctx, currency, amountMinor));
+}
+
+/** The same limits for an amount already in US cents (crypto, which has no exchange rate table). */
+export async function checkLimitsUsd(ctx: Ctx, userId: string, usd: number) {
   const limits = limitsFor(ctx, getUserRow(ctx, userId));
-  const usd = await toUsdMinor(ctx, currency, amountMinor);
   if (usd > Math.round(limits.txUsd * 100)) {
     throw unprocessable(
       "limit_exceeded",
@@ -1016,8 +1040,9 @@ export function listActivity(ctx: Ctx, userId: string, opts: { limit?: number; b
       const outgoing = meta.from === userId;
       direction = outgoing ? "out" : "in";
       counterparty = profile(String(outgoing ? meta.to : meta.from));
-    } else if (j.kind === "deposit" || j.kind === "withdrawal_reversal" || j.kind === "card_release" || j.kind === "card_refund" || j.kind === "card_sale" || j.kind === "card_unload" || j.kind === "escrow_release" || j.kind === "escrow_refund") direction = "in";
-    else if (j.kind === "withdrawal" || j.kind === "card_hold" || j.kind === "card_capture" || j.kind === "card_load" || j.kind === "escrow_fund") direction = "out";
+    } else if (j.kind === "deposit" || j.kind === "withdrawal_reversal" || j.kind === "card_release" || j.kind === "card_refund" || j.kind === "card_sale" || j.kind === "card_unload" || j.kind === "escrow_release" || j.kind === "escrow_refund" || j.kind === "wallet_payout" || j.kind === "crypto_sell") direction = "in";
+    else if (j.kind === "withdrawal" || j.kind === "card_hold" || j.kind === "card_capture" || j.kind === "card_load" || j.kind === "escrow_fund" || j.kind === "wallet_contribution" || j.kind === "crypto_buy") direction = "out";
+    else if (j.kind === "wallet_move") direction = meta.direction === "out" ? "in" : "out";
 
     let status = "completed";
     if (typeof meta.externalId === "string" && j.kind === "withdrawal") {

@@ -1179,4 +1179,107 @@ export const migrations: Migration[] = [
   );
   CREATE INDEX escrow_events_escrow ON escrow_events(escrow_id, created_at);
   `,
+  // 39: The wallet system. Savings, group (chama), business and crypto wallets sit beside each
+  // customer's main wallet. Each wallet's money is held in its own ledger accounts (owner_type
+  // 'wallet'), so the accounts table is rebuilt to allow them; balances and entries are unchanged.
+  {
+    foreignKeysOff: true,
+    sql: `
+    CREATE TABLE wallets (
+      id                  TEXT PRIMARY KEY,
+      kind                TEXT NOT NULL CHECK (kind IN ('savings','group','business','crypto')),
+      name                TEXT NOT NULL,
+      owner_id            TEXT NOT NULL REFERENCES users(id),
+      currency            TEXT NOT NULL,
+      color               TEXT NOT NULL DEFAULT 'gold',
+      goal_amount         INTEGER CHECK (goal_amount IS NULL OR goal_amount > 0),
+      goal_date           TEXT,
+      locked_until        TEXT,
+      autosave_amount     INTEGER CHECK (autosave_amount IS NULL OR autosave_amount > 0),
+      autosave_every      TEXT CHECK (autosave_every IS NULL OR autosave_every IN ('day','week','month')),
+      autosave_next_at    TEXT,
+      contribution_amount INTEGER CHECK (contribution_amount IS NULL OR contribution_amount > 0),
+      contribution_every  TEXT CHECK (contribution_every IS NULL OR contribution_every IN ('week','month')),
+      approvals_needed    INTEGER NOT NULL DEFAULT 1 CHECK (approvals_needed BETWEEN 0 AND 10),
+      approval_over       INTEGER CHECK (approval_over IS NULL OR approval_over >= 0),
+      status              TEXT NOT NULL CHECK (status IN ('active','closed')),
+      created_at          TEXT NOT NULL,
+      updated_at          TEXT NOT NULL,
+      closed_at           TEXT
+    );
+    CREATE INDEX wallets_owner ON wallets(owner_id, status);
+    CREATE INDEX wallets_autosave ON wallets(status, autosave_next_at) WHERE autosave_next_at IS NOT NULL;
+    CREATE UNIQUE INDEX wallets_one_crypto ON wallets(owner_id) WHERE kind = 'crypto';
+
+    CREATE TABLE wallet_members (
+      wallet_id  TEXT NOT NULL REFERENCES wallets(id),
+      user_id    TEXT NOT NULL REFERENCES users(id),
+      role       TEXT NOT NULL CHECK (role IN ('owner','admin','member','viewer')),
+      status     TEXT NOT NULL CHECK (status IN ('invited','active','declined','left','removed')),
+      invited_by TEXT REFERENCES users(id),
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      PRIMARY KEY (wallet_id, user_id)
+    );
+    CREATE INDEX wallet_members_user ON wallet_members(user_id, status);
+
+    CREATE TABLE wallet_requests (
+      id               TEXT PRIMARY KEY,
+      wallet_id        TEXT NOT NULL REFERENCES wallets(id),
+      requested_by     TEXT NOT NULL REFERENCES users(id),
+      to_user_id       TEXT NOT NULL REFERENCES users(id),
+      currency         TEXT NOT NULL,
+      amount           INTEGER NOT NULL CHECK (amount > 0),
+      note             TEXT,
+      approvals_needed INTEGER NOT NULL CHECK (approvals_needed >= 1),
+      status           TEXT NOT NULL CHECK (status IN ('pending','paid','rejected','canceled')),
+      journal_id       TEXT REFERENCES journals(id),
+      created_at       TEXT NOT NULL,
+      decided_at       TEXT
+    );
+    CREATE INDEX wallet_requests_wallet ON wallet_requests(wallet_id, status, created_at);
+
+    CREATE TABLE wallet_approvals (
+      request_id TEXT NOT NULL REFERENCES wallet_requests(id),
+      user_id    TEXT NOT NULL REFERENCES users(id),
+      decision   TEXT NOT NULL CHECK (decision IN ('approve','reject')),
+      created_at TEXT NOT NULL,
+      PRIMARY KEY (request_id, user_id)
+    );
+
+    CREATE TABLE wallet_events (
+      id         TEXT PRIMARY KEY,
+      wallet_id  TEXT NOT NULL REFERENCES wallets(id),
+      actor_id   TEXT,
+      kind       TEXT NOT NULL,
+      message    TEXT,
+      currency   TEXT,
+      amount     INTEGER,
+      journal_id TEXT,
+      created_at TEXT NOT NULL
+    );
+    CREATE INDEX wallet_events_wallet ON wallet_events(wallet_id, created_at);
+
+    CREATE TABLE accounts_new (
+      id             TEXT PRIMARY KEY,
+      owner_type     TEXT NOT NULL CHECK (owner_type IN ('user','system','wallet')),
+      user_id        TEXT REFERENCES users(id),
+      code           TEXT,
+      wallet_id      TEXT REFERENCES wallets(id),
+      currency       TEXT NOT NULL,
+      balance        INTEGER NOT NULL DEFAULT 0,
+      allow_negative INTEGER NOT NULL DEFAULT 0,
+      created_at     TEXT NOT NULL,
+      CHECK (allow_negative = 1 OR balance >= 0),
+      CHECK ((owner_type = 'user' AND user_id IS NOT NULL) OR (owner_type = 'system' AND code IS NOT NULL) OR (owner_type = 'wallet' AND wallet_id IS NOT NULL))
+    );
+    INSERT INTO accounts_new (id, owner_type, user_id, code, currency, balance, allow_negative, created_at)
+      SELECT id, owner_type, user_id, code, currency, balance, allow_negative, created_at FROM accounts;
+    DROP TABLE accounts;
+    ALTER TABLE accounts_new RENAME TO accounts;
+    CREATE UNIQUE INDEX accounts_user_ccy ON accounts(user_id, currency) WHERE owner_type = 'user';
+    CREATE UNIQUE INDEX accounts_sys_ccy ON accounts(code, currency) WHERE owner_type = 'system';
+    CREATE UNIQUE INDEX accounts_wallet_ccy ON accounts(wallet_id, currency) WHERE owner_type = 'wallet';
+    `,
+  },
 ];

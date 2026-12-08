@@ -2,7 +2,7 @@ import { useState, type FormEvent } from "react";
 import { Link, Navigate, useParams } from "react-router-dom";
 import { api } from "../api";
 import { Empty, ErrorText, Field } from "../components/ui";
-import { money, timeAgo, usd } from "../format";
+import { holding, money, timeAgo, usd } from "../format";
 import { useAuth, useLoad, useToast } from "../state";
 import { KycSubmissionCard, type KycSubmission, ComplianceAlertRow, type ComplianceAlert } from "./Admin";
 
@@ -28,6 +28,7 @@ interface Detail {
   limits: { level: number; tiered: boolean; txUsd: number; dailyUsd: number; overridden: boolean; overrideTxUsd: number | null; overrideDailyUsd: number | null };
   verification: KycSubmission[];
   balances: { currency: string; balance: string }[];
+  wallets?: { id: string; kind: string; name: string; status: string; role: string; memberStatus: string; balances: { currency: string; balance: string }[]; lockedUntil: string | null; createdAt: string }[];
   activity: { date: string; kind: string; description: string | null; currency: string; amount: string; reference: string }[];
   transfers: { id: string; direction: string; rail: string; currency: string; amount: number; status: string; failureReason: string | null; createdAt: string }[];
   trading: { account: { broker: string; cash: number; startingCash: number } | null; positions: { symbol: string; qty: number; avgCost: number }[]; orders: number; realApplication: { status: string } | null; fills?: { id: string; executedAt: string; symbol: string; side: string; qty: number; price: number; notional: number; accountType: string; realizedPl: number | null }[] };
@@ -119,6 +120,19 @@ export function AdminUserPage() {
               {d.data.balances.map((b) => (
                 <div key={b.currency} className="row between"><span className="muted">{b.currency}</span><strong className="num">{money(b.balance, b.currency)}</strong></div>
               ))}
+              {(d.data.wallets ?? []).length > 0 && (
+                <>
+                  <div className="label" style={{ marginTop: 12 }}>Savings, group, business and crypto wallets</div>
+                  {(d.data.wallets ?? []).map((w) => (
+                    <div key={w.id} className="row between" style={{ alignItems: "flex-start", gap: 8 }}>
+                      <span className="muted small">
+                        {w.name} · {w.kind} · {w.role}{w.memberStatus !== "active" ? ` (${w.memberStatus})` : ""}{w.status === "closed" ? " · closed" : ""}{w.lockedUntil ? ` · locked to ${w.lockedUntil}` : ""}
+                      </span>
+                      <strong className="num" style={{ textAlign: "right" }}>{w.balances.filter((b) => Number(b.balance) !== 0).map((b) => holding(b.balance, b.currency)).join(", ") || "0"}</strong>
+                    </div>
+                  ))}
+                </>
+              )}
             </div>
             <LimitsAdmin d={d.data} disabled={self} onSaved={() => d.reload()} />
           </div>

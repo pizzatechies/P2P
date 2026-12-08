@@ -54,7 +54,7 @@ export interface Meta {
   appName: string;
   currencies: Currency[];
   rails: Rail[];
-  fees: { p2pBps: number; fxSpreadBps: number; withdrawalBps: number; merchantBps?: number; escrowBps?: number | null };
+  fees: { p2pBps: number; fxSpreadBps: number; withdrawalBps: number; merchantBps?: number; escrowBps?: number | null; cryptoBps?: number | null };
   limits: { maxTxUsd: number; dailyUsd: number; byLevel?: { level: number; txUsd: number; dailyUsd: number }[] | null; byCountry?: { country: string; level: number; txUsd: number; dailyUsd: number }[]; payoutReviewUsd?: number | null };
   fx: { source: "live" | "static"; asOf: string };
   captcha?: { provider: "turnstile"; siteKey: string } | null;
@@ -337,3 +337,106 @@ export interface ConnectionsOverview {
   connections: LinkedConnection[];
   pending: { id: string; provider: string; createdAt: string }[];
 }
+
+// ---- Savings, group, business and crypto wallets ----
+export type WalletKind = "savings" | "group" | "business" | "crypto";
+export type WalletRole = "owner" | "admin" | "member" | "viewer";
+export type WalletColor = "gold" | "green" | "blue" | "purple" | "rose" | "slate";
+export interface WalletActions {
+  addMoney: boolean;
+  moveOut: boolean;
+  contribute: boolean;
+  pay: boolean;
+  approve: boolean;
+  invite: boolean;
+  manageMembers: boolean;
+  changeRoles: boolean;
+  editSettings: boolean;
+  changeApprovals: boolean;
+  leave: boolean;
+  close: boolean;
+}
+export interface WalletRequest {
+  id: string;
+  by: Profile;
+  to: Profile;
+  currency: string;
+  amount: string;
+  note: string | null;
+  status: "pending" | "paid" | "rejected" | "canceled";
+  approvalsNeeded: number;
+  approvals: number;
+  decisions: { user: Profile; decision: "approve" | "reject"; at: string }[];
+  canDecide: boolean;
+  canCancel: boolean;
+  createdAt: string;
+}
+export interface SubWallet {
+  id: string;
+  kind: WalletKind;
+  name: string;
+  color: WalletColor;
+  currency: string;
+  balance: string;
+  balanceMinor: number;
+  status: "active" | "closed";
+  role: WalletRole | null;
+  owner: Profile;
+  businessName: string | null;
+  goal: { amount: string; date: string | null; progress: number; reached: boolean } | null;
+  lockedUntil: string | null;
+  locked: boolean;
+  autosave: { amount: string; every: "day" | "week" | "month"; nextAt: string | null } | null;
+  contribution: { amount: string; every: "week" | "month"; periodStart: string; paidUp: number; members: number } | null;
+  approvalsNeeded: number;
+  approvalOver: string | null;
+  memberCount: number;
+  pendingRequests: number;
+  waitingForYou: number;
+  createdAt: string;
+  // Only on a single wallet
+  actions?: WalletActions | null;
+  members?: { user: Profile; role: WalletRole; status: "active" | "invited"; since: string; paidThisPeriod: string | null }[];
+  requests?: WalletRequest[];
+  events?: { id: string; kind: string; actor: Profile | null; message: string | null; currency: string | null; amount: string | null; createdAt: string }[];
+}
+export interface WalletInvitation {
+  walletId: string;
+  kind: WalletKind;
+  name: string;
+  currency: string;
+  role: WalletRole;
+  businessName: string | null;
+  invitedBy: Profile | null;
+  members: number;
+}
+export interface WalletList {
+  enabled: boolean;
+  minKycLevel: number;
+  canCreateBusiness: boolean;
+  wallets: SubWallet[];
+  invitations: WalletInvitation[];
+  approvalsWaiting: number;
+  crypto: { enabled: boolean; walletId: string | null; totalUsd: string; held: string[] };
+}
+export interface CryptoAsset {
+  code: string;
+  name: string;
+  decimals: number;
+  priceUsd: number | null;
+  changePct: number | null;
+  balance: string;
+  balanceMinor: number;
+  valueUsd: string | null;
+}
+export interface CryptoOverview {
+  enabled: boolean;
+  feeBps: number;
+  minKycLevel: number;
+  walletId: string | null;
+  totalUsd: string;
+  prices: "live" | "simulated";
+  assets: CryptoAsset[];
+  activity: { id: string; kind: string; message: string | null; asset: string | null; amount: string | null; createdAt: string }[];
+}
+export interface CryptoQuote { side: "buy" | "sell"; asset: string; currency: string; priceUsd: number; amount: string; fee: string; quantity: string; valueUsd: string }

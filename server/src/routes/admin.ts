@@ -59,6 +59,7 @@ import { testCredentials } from "../services/ai/gateway.js";
 import { BYOK_PROVIDERS, getProvider } from "../services/ai/providers.js";
 import { deleteServerKey, listServerKeys, saveServerKey } from "../services/keys.js";
 import { adminGetEscrow, adminListEscrows, resolveDispute } from "../services/escrow.js";
+import { adminUserWallets } from "../services/wallets.js";
 
 export function adminRoutes(ctx: Ctx) {
   const r = Router();
@@ -139,7 +140,8 @@ export function adminRoutes(ctx: Ctx) {
     ).map((a) => ({ ...a, balance: fromMinor(a.balance, a.currency) }));
     const customerFunds = all<{ currency: string; total: number }>(
       ctx.db,
-      "SELECT currency, SUM(balance) AS total FROM accounts WHERE owner_type = 'user' GROUP BY currency",
+      // Main wallets plus savings, group, business and crypto wallets.
+      "SELECT currency, SUM(balance) AS total FROM accounts WHERE owner_type IN ('user', 'wallet') GROUP BY currency",
     ).map((a) => ({ currency: a.currency, total: fromMinor(a.total, a.currency) }));
     const pendingPayouts = one<{ n: number }>(ctx.db, "SELECT COUNT(*) AS n FROM external_transfers WHERE status = 'pending' AND review_status = 'required'")!.n;
     const openAlerts = one<{ n: number }>(ctx.db, "SELECT COUNT(*) AS n FROM compliance_alerts WHERE status = 'open'")!.n;
@@ -595,6 +597,7 @@ export function adminRoutes(ctx: Ctx) {
       limits: { ...limitsFor(ctx, user), overrideTxUsd: user.limit_tx_usd, overrideDailyUsd: user.limit_daily_usd },
       verification: listSubmissions(ctx, "all").filter((s) => s.user.id === id),
       balances,
+      wallets: adminUserWallets(ctx, id),
       activity,
       transfers: all(
         ctx.db,
