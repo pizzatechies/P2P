@@ -25,6 +25,7 @@ const NAV: NavItem[] = [
   { to: "/app/ai", label: "AI Hub", icon: Icon.Sparkle },
   { to: "/app/trading", label: "Trading", icon: Icon.Chart, top: true },
   { to: "/app/learn", label: "Learn", icon: Icon.Learn },
+  { to: "/app/bots", label: "Trading bots", icon: Icon.Rocket },
   { to: "/app/settings", label: "Settings", icon: Icon.Settings },
   { to: "/app/help", label: "Help", icon: Icon.Mail },
 ];

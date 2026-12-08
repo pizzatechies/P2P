@@ -90,12 +90,22 @@ export function adminRoutes(ctx: Ctx) {
     const saved = new Map(listServerKeys(ctx).map((k) => [k.provider, k]));
     return {
       freeDailyRequests: ctx.config.AI_FREE_DAILY_REQUESTS,
+      // Providers with a free plan come first: they're the ones to turn on before paying for anything.
       providers: BYOK_PROVIDERS.map((id) => {
         const p = getProvider(id)!;
         const inApp = saved.get(id);
         const inEnv = Boolean(p.envKey && ctx.config[p.envKey]);
-        return { id, name: p.name, keyUrl: p.keyUrl ?? null, source: inApp ? "app" : inEnv ? "env" : null, hint: inApp?.hint ?? null, setAt: inApp?.createdAt ?? null };
-      }),
+        return {
+          id,
+          name: p.name,
+          description: p.description,
+          freeTier: p.freeTier ?? null,
+          keyUrl: p.keyUrl ?? null,
+          source: inApp ? "app" : inEnv ? "env" : null,
+          hint: inApp?.hint ?? null,
+          setAt: inApp?.createdAt ?? null,
+        };
+      }).sort((a, b) => Number(!!b.freeTier) - Number(!!a.freeTier)),
     };
   };
   r.get("/ai-keys", (_req, res) => {

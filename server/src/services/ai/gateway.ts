@@ -81,6 +81,7 @@ export function providerStatus(ctx: Ctx, userId: string) {
       free: r?.source === "server" || r?.source === "builtin",
       keyRequired: p.keyRequired,
       keyUrl: p.keyUrl ?? null,
+      freeTier: p.freeTier ?? null,
       listModels: p.listModels,
       models: p.models,
     };

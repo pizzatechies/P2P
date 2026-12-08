@@ -54,7 +54,7 @@ export function LearnPage() {
       <div className="page-head">
         <div>
           <h1>Learn to trade</h1>
-          <p className="muted">Practise with virtual money, learn the essentials, then upgrade to a real account when you're ready.</p>
+          <p className="muted">Practise with virtual money, learn the essentials, then upgrade to a real account when you're ready. Curious about bots? See the <Link to="/app/bots">free trading bots</Link>.</p>
         </div>
       </div>
 

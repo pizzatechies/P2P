@@ -23,6 +23,8 @@ export interface ProviderDef {
   /** Accepts `response_format: { type: "json_object" }`. */
   jsonMode: boolean;
   description: string;
+  /** Set when the provider has a free plan that needs no payment: what it covers and its catch. */
+  freeTier?: string;
 }
 
 /**
@@ -77,9 +79,11 @@ export const PROVIDERS: ProviderDef[] = [
     streamUsage: true,
     jsonMode: true,
     description: "Gemini models through Google's OpenAI-compatible endpoint.",
+    freeTier: "No card needed. Flash models, with limits per key. On the free plan Google may use prompts to improve its products.",
     models: [
-      { id: "gemini-2.5-pro", label: "Gemini 2.5 Pro" },
+      { id: "gemini-flash-latest", label: "Gemini Flash (latest)" },
       { id: "gemini-2.5-flash", label: "Gemini 2.5 Flash" },
+      { id: "gemini-2.5-pro", label: "Gemini 2.5 Pro" },
     ],
   },
   {
@@ -111,9 +115,10 @@ export const PROVIDERS: ProviderDef[] = [
     streamUsage: true,
     jsonMode: true,
     description: "Very fast inference for open-weight models.",
+    freeTier: "No card needed. Open models, each with its own per-minute and daily limits per key.",
     models: [
-      { id: "llama-3.3-70b-versatile", label: "Llama 3.3 70B" },
       { id: "openai/gpt-oss-120b", label: "GPT-OSS 120B" },
+      { id: "llama-3.3-70b-versatile", label: "Llama 3.3 70B" },
     ],
   },
   {
@@ -159,7 +164,11 @@ export const PROVIDERS: ProviderDef[] = [
     streamUsage: true,
     jsonMode: true,
     description: "One key for hundreds of models from many labs.",
-    models: [{ id: "openrouter/auto", label: "Auto (best available)" }],
+    freeTier: "No card needed for free models (openrouter/free, or any model ending in :free): 50 requests a day per key, or 1,000 after buying $10 of credits.",
+    models: [
+      { id: "openrouter/free", label: "Free models (auto)" },
+      { id: "openrouter/auto", label: "Auto (best available)" },
+    ],
   },
   {
     id: "together",
@@ -202,6 +211,7 @@ export const PROVIDERS: ProviderDef[] = [
     streamUsage: false,
     jsonMode: true,
     description: "Models running on your own hardware.",
+    freeTier: "Runs on hardware you own, so prompts never leave it.",
     models: [{ id: "llama3.2", label: "Llama 3.2" }],
   },
   {

@@ -446,10 +446,12 @@ Phone notifications go through [ntfy](https://ntfy.sh), an open-source push serv
 ### AI for everyone
 
 - **What it does:** with no AI keys, the AI Hub runs an offline demo assistant and the trading analyst and Autopilot use a transparent rule-based model. Add a provider key to switch on real AI for every customer.
-- **Easiest way, from the app:** Admin → AI for everyone. Pick a provider, paste its key and save. Google Gemini and Groq have free tiers.
+- **Easiest way, from the app:** Admin → AI for everyone lists every provider with its status and a link to get a key. Click Add key, paste it and save.
+  - Free plans, no card needed, are listed first: Google Gemini, Groq and OpenRouter's free models (`openrouter/free`). A free plan's limits are for the whole key, so all customers share them; OpenRouter's free models allow 50 requests a day per key (1,000 after buying $10 of credits). On Gemini's free plan Google may use prompts to improve its products.
   - The key is checked with the provider first, then stored encrypted (`MASTER_KEY`); only its last four characters are shown.
   - It takes the place of the same provider's key in `.env`.
 - **Who can use it:** every customer, up to `AI_FREE_DAILY_REQUESTS` requests a day each (Aurex Pro raises it). Customers' own keys under Settings → AI keys are never limited. `AI_FREE_MODELS` can restrict which models the shared key serves.
+- **Free trading bots page:** Trading bots (`/app/bots`) lists the AI tools built into Aurex, then free open-source bots (Freqtrade, OctoBot, Hummingbot, Jesse, Lumibot, LEAN, NautilusTrader) and AI research projects (TradingAgents, FinRL, Qlib), with links and a warning about "AI bot" scams. Those bots run on the customer's own computer and connect to other exchanges, not to Aurex.
 - **Real stock prices for trading:** add free Alpaca market-data keys (`ALPACA_DATA_KEY_ID`, `ALPACA_DATA_SECRET_KEY`), or each customer can connect their own under Settings. Crypto prices are live from Coinbase without a key.
 
 ### Tap to pay: NFC, Apple Pay, Google Pay and Samsung Pay

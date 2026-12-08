@@ -184,6 +184,7 @@ export function AIHubPage() {
               <> · <span className={allowance.remaining === 0 ? "bad" : ""}>free today: {allowance.remaining} of {allowance.limit} left</span></>
             ) : null}
             {" · "}<Link to="/app/settings#ai-keys">manage API keys</Link>
+            {" · "}<Link to="/app/bots">free trading bots</Link>
           </p>
         </div>
         <div className="seg" role="tablist" aria-label="Mode">

@@ -456,8 +456,11 @@ function AIKeysCard() {
           return (
             <div key={p.id} className="list-item" style={{ flexWrap: "wrap" }}>
               <div className="grow" style={{ minWidth: 200 }}>
-                <div style={{ fontWeight: 600 }}>{p.name}</div>
-                <div className="faint small">{p.description}</div>
+                <div className="row wrap" style={{ gap: 6 }}>
+                  <span style={{ fontWeight: 600 }}>{p.name}</span>
+                  {p.freeTier && <span className="pill brand">Free plan</span>}
+                </div>
+                <div className="faint small">{p.freeTier ?? p.description}</div>
               </div>
               {mine ? (
                 <span className="pill good">Your key ••••{mine.hint}</span>
@@ -467,7 +470,7 @@ function AIKeysCard() {
                 <span className="pill">Not connected</span>
               )}
               <div className="row" style={{ gap: 6 }}>
-                {p.keyUrl && <a className="btn ghost sm" href={p.keyUrl} target="_blank" rel="noopener noreferrer">Get key</a>}
+                {p.keyUrl && <a className="btn ghost sm" href={p.keyUrl} target="_blank" rel="noopener noreferrer">{p.freeTier ? "Get a free key" : "Get key"}</a>}
                 <button className="btn secondary sm" onClick={() => { setEditing(editing === p.id ? null : p.id); setValue(""); setError(null); }}>
                   {mine ? "Replace" : "Add key"}
                 </button>

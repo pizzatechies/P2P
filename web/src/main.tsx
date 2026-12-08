@@ -13,6 +13,7 @@ import { TradingRecordsPage } from "./pages/TradingRecords";
 import { ProPage } from "./pages/Pro";
 import { AdminLedgerPage } from "./pages/AdminLedger";
 import { AIHubPage } from "./pages/AIHub";
+import { BotsPage } from "./pages/Bots";
 import { ConnectionsPage, ConnectSandboxPage } from "./pages/Connections";
 import { ForgotPasswordPage, LoginPage, RegisterPage, ResetPasswordPage } from "./pages/Auth";
 import { VerifyPersonPage } from "./pages/VerifyPerson";
@@ -123,6 +124,7 @@ void initNative().finally(() => createRoot(document.getElementById("root")!).ren
               <Route path="ai" element={<AIHubPage />} />
               <Route path="trading" element={<TradingPage />} />
               <Route path="learn" element={<LearnPage />} />
+              <Route path="bots" element={<BotsPage />} />
               <Route path="upgrade" element={<UpgradePage />} />
               <Route path="settings" element={<SettingsPage />} />
               <Route path="admin" element={<AdminPage />} />

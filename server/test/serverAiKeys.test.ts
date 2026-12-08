@@ -55,4 +55,21 @@ describe("AI for everyone (keys set by an admin in the app)", () => {
     expect((await admin.del("/api/admin/ai-keys/groq")).status).toBe(200);
     expect(await groq()).toMatchObject({ available: false });
   });
+
+  it("lists every provider as a checklist, free plans first, each with a link to get a key", async () => {
+    const env = makeApp();
+    const admin = await makeAdmin(env);
+    const { providers } = (await admin.get("/api/admin/ai-keys")).body as { providers: { id: string; freeTier: string | null; keyUrl: string | null }[] };
+    const free = providers.filter((p) => p.freeTier).map((p) => p.id);
+    expect(free).toEqual(expect.arrayContaining(["google", "groq", "openrouter"]));
+    expect(providers.slice(0, free.length).every((p) => p.freeTier)).toBe(true);
+    expect(providers.find((p) => p.id === "mistral")?.freeTier).toBeNull();
+    expect(providers.every((p) => p.keyUrl?.startsWith("https://"))).toBe(true);
+
+    // Customers see the same free-plan notes on their own key settings.
+    const customer = api((await signup(env.app, "customer")).agent);
+    const mine = (await customer.get("/api/ai/providers")).body.providers as { id: string; freeTier: string | null }[];
+    expect(mine.find((p) => p.id === "openrouter")?.freeTier).toContain(":free");
+    expect(mine.find((p) => p.id === "anthropic")?.freeTier).toBeNull();
+  });
 });

@@ -1110,25 +1110,37 @@ function EscrowDisputesCard() {
 
 interface AiKeys {
   freeDailyRequests: number;
-  providers: { id: string; name: string; keyUrl: string | null; source: "app" | "env" | null; hint: string | null; setAt: string | null }[];
+  providers: {
+    id: string;
+    name: string;
+    description: string;
+    freeTier: string | null;
+    keyUrl: string | null;
+    source: "app" | "env" | null;
+    hint: string | null;
+    setAt: string | null;
+  }[];
 }
 
-/** AI for everyone: a provider key that serves every customer on the free daily allowance. */
+/**
+ * AI for everyone: a checklist of every provider. A key added here serves every customer on the free
+ * daily allowance. Providers with a free plan are listed first, each with a link to get a key.
+ */
 function AiKeysCard() {
   const toast = useToast();
   const data = useLoad(() => api.get<AiKeys>("/api/admin/ai-keys"));
-  const [provider, setProvider] = useState("google");
+  const [editing, setEditing] = useState<string | null>(null);
   const [key, setKey] = useState("");
   const [busy, setBusy] = useState(false);
   const d = data.data;
-  const current = d?.providers.find((p) => p.id === provider);
-  async function save(e: React.FormEvent) {
+  async function save(e: React.FormEvent, id: string, name: string) {
     e.preventDefault();
     setBusy(true);
     try {
-      data.setData(await api.put<AiKeys>(`/api/admin/ai-keys/${provider}`, { apiKey: key.trim() }));
+      data.setData(await api.put<AiKeys>(`/api/admin/ai-keys/${id}`, { apiKey: key.trim() }));
       setKey("");
-      toast(`${current?.name ?? "AI"} is on for everyone`);
+      setEditing(null);
+      toast(`${name} is on for everyone`);
     } catch (err) {
       toast((err as Error).message, "error");
     } finally {
@@ -1144,39 +1156,65 @@ function AiKeysCard() {
     }
   }
   if (!d) return null;
-  const on = d.providers.filter((p) => p.source);
+  const on = d.providers.filter((p) => p.source).length;
+  const free = d.providers.filter((p) => p.freeTier);
+  const freeOff = free.filter((p) => !p.source).length;
   return (
-    <div className="card stack" style={{ gap: 12 }}>
-      <div className="card-head"><h2>AI for everyone</h2><span className={`pill ${on.length ? "good" : ""}`}>{on.length ? `${on.length} on` : "Off"}</span></div>
+    <div className="card stack" style={{ gap: 12 }} id="ai-for-everyone">
+      <div className="card-head"><h2>AI for everyone</h2><span className={`pill ${on ? "good" : ""}`}>{on ? `${on} of ${d.providers.length} on` : "Off"}</span></div>
       <p className="muted small" style={{ margin: 0 }}>
-        Add a key from an AI provider and every customer gets AI chat, the AI trading analyst and Autopilot on it, {d.freeDailyRequests ? `up to ${d.freeDailyRequests} requests a day each` : "with no daily cap"}. Google Gemini and Groq have free tiers. Keys are checked with the provider, then stored encrypted.
+        Add a key from an AI provider and every customer gets AI chat, the AI trading analyst and Autopilot on it, {d.freeDailyRequests ? `up to ${d.freeDailyRequests} requests a day each` : "with no daily cap"}.
+        {" "}{free.map((p) => p.name).join(", ").replace(/, ([^,]*)$/, " and $1")} have free plans: {freeOff ? "start with those" : "all on"}. A free plan's limits are for the whole key, so all customers share them.
+        {" "}Keys are checked with the provider, then stored encrypted.
       </p>
-      {on.length > 0 && (
-        <div className="list">
-          {on.map((p) => (
-            <div className="list-item" key={p.id}>
-              <div className="grow"><strong>{p.name}</strong> <span className="faint small">{p.source === "app" ? `key ending ${p.hint}` : "set on the server (.env)"}</span></div>
+      <div className="list">
+        {d.providers.map((p) => (
+          <div className="list-item" key={p.id} style={{ flexWrap: "wrap" }}>
+            <div className="grow" style={{ minWidth: 220 }}>
+              <div className="row wrap" style={{ gap: 6 }}>
+                <strong>{p.name}</strong>
+                {p.freeTier && <span className="pill brand">Free plan</span>}
+              </div>
+              <div className="faint small">{p.freeTier ?? p.description}</div>
+            </div>
+            <span className={`pill ${p.source ? "good" : ""}`}>
+              {p.source === "app" ? `On · key ending ${p.hint}` : p.source === "env" ? "On · set on the server" : "Off"}
+            </span>
+            <div className="row" style={{ gap: 6 }}>
+              {p.keyUrl && (
+                <a className="btn ghost sm" href={p.keyUrl} target="_blank" rel="noopener noreferrer">
+                  {p.freeTier ? "Get a free key" : "Get a key"}
+                </a>
+              )}
+              {p.source !== "env" && (
+                <button className="btn secondary sm" onClick={() => { setEditing(editing === p.id ? null : p.id); setKey(""); }}>
+                  {p.source === "app" ? "Replace" : "Add key"}
+                </button>
+              )}
               {p.source === "app" && <button className="btn ghost sm" onClick={() => void remove(p.id, p.name)}>Remove</button>}
             </div>
-          ))}
-        </div>
-      )}
-      <form className="stack" style={{ gap: 8 }} onSubmit={save}>
-        <div className="grid grid-2">
-          <Field label="Provider">
-            <select id="ai-key-provider" className="input" value={provider} onChange={(e) => setProvider(e.target.value)}>
-              {d.providers.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-            </select>
-          </Field>
-          <Field label="API key">
-            <input id="ai-key-value" className="input mono" type="password" autoComplete="off" value={key} onChange={(e) => setKey(e.target.value)} placeholder={current?.source === "app" ? "Replace the saved key" : "Paste the key"} />
-          </Field>
-        </div>
-        <div className="row wrap" style={{ gap: 10, alignItems: "center" }}>
-          <button className="btn sm" disabled={busy || key.trim().length < 8}>{busy ? "Checking the key…" : "Save for everyone"}</button>
-          {current?.keyUrl && <a className="small" href={current.keyUrl} target="_blank" rel="noopener noreferrer">Get a {current.name} key</a>}
-        </div>
-      </form>
+            {editing === p.id && (
+              <form className="row wrap" style={{ width: "100%", marginTop: 8, gap: 8 }} onSubmit={(e) => save(e, p.id, p.name)}>
+                <input
+                  className="input mono grow"
+                  type="password"
+                  autoComplete="off"
+                  aria-label={`${p.name} API key`}
+                  placeholder={`${p.name} API key`}
+                  value={key}
+                  onChange={(e) => setKey(e.target.value)}
+                  style={{ minWidth: 220 }}
+                />
+                <button className="btn sm" disabled={busy || key.trim().length < 8}>{busy ? "Checking the key…" : "Save for everyone"}</button>
+              </form>
+            )}
+          </div>
+        ))}
+      </div>
+      <p className="faint small" style={{ margin: 0 }}>
+        Keys can also go in AWS Parameter Store or the server's .env (the names are in .env.example); those show as "set on the server".
+        Ollama, for models on your own hardware, is turned on with OLLAMA_BASE_URL.
+      </p>
     </div>
   );
 }

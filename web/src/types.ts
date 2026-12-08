@@ -100,6 +100,8 @@ export interface Provider {
   source: "user" | "server" | "builtin" | null;
   keyRequired: boolean;
   keyUrl: string | null;
+  /** The provider's own free plan, when it has one. */
+  freeTier: string | null;
   listModels: boolean;
   models: { id: string; label: string }[];
   free?: boolean;
