@@ -2,7 +2,7 @@ import { z } from "zod";
 import type { Ctx } from "../../context.js";
 import { all, nowIso, one, run } from "../../db/index.js";
 import { newId } from "../../lib/ids.js";
-import { completeStructured, tryResolve } from "../ai/gateway.js";
+import { completeStructured, pickAuto } from "../ai/gateway.js";
 import { getProvider } from "../ai/providers.js";
 import { brokerFor } from "./index.js";
 import { summarize, type IndicatorSummary } from "./indicators.js";
@@ -190,50 +190,54 @@ export async function analyze(ctx: Ctx, userId: string, input: { symbol: string;
   const held = account.positions.find((p) => p.symbol === symbol);
   const assetClass = assetClassOf(symbol);
 
-  // Pick the model: explicit choice → server default → Claude if connected → rule-based.
-  let provider = input.provider;
+  // Pick the model: an explicit choice, or "auto" (the default) for the best connected AI model, which
+  // falls back to the rule-based model when no AI is connected or the AI call fails.
+  let provider = input.provider || "auto";
   let model = input.model;
-  if (!provider || provider === "rules") {
-    if (!provider && ctx.config.AI_DEFAULT_MODEL) {
-      const [p, ...rest] = ctx.config.AI_DEFAULT_MODEL.split(":");
-      provider = p;
-      model = rest.join(":");
-    } else if (!provider && tryResolve(ctx, userId, "anthropic")) {
-      provider = "anthropic";
-      model = "claude-opus-5-5";
-    } else {
-      provider = "rules";
-    }
+  let fallback: string | null = null;
+  const auto = provider === "auto";
+  if (auto) {
+    const picked = pickAuto(ctx, userId);
+    provider = picked?.provider ?? "rules";
+    model = picked?.model;
   }
   if (provider !== "rules" && !model) model = getProvider(provider)?.models[0]?.id;
 
-  let output: SignalOutput;
+  let output: SignalOutput | null = null;
   let servedModel = "technical-rules-v1";
-  if (provider === "rules" || provider === "demo") {
+  if (provider !== "rules" && provider !== "demo") {
+    try {
+      const result = await completeStructured(ctx, userId, {
+        provider,
+        model: model!,
+        system: SYSTEM,
+        prompt: buildPrompt({
+          symbol,
+          name: quote.name,
+          quote,
+          dataSource: quote.source,
+          ind,
+          closes: bars.slice(-30).map((b) => ({ t: b.t, c: b.c })),
+          equity: account.equity,
+          cash: account.cash,
+          heldQty: held?.qty ?? 0,
+          avgCost: held?.avgCost ?? null,
+          maxPct: ctx.config.AI_MAX_POSITION_PCT,
+        }),
+        schema: SignalSchema,
+      });
+      output = result.data;
+      servedModel = result.model;
+    } catch (err) {
+      if (!auto) throw err;
+      fallback = `${getProvider(provider)?.name ?? provider} wasn't available (${(err as Error).message.slice(0, 160)}), so this view is from the rule-based model.`;
+      console.warn(`[analyst] ${provider}:${model} failed, using the rule-based model: ${(err as Error).message}`);
+    }
+  }
+  if (!output) {
     provider = "rules";
     output = ruleBasedSignal(ind, assetClass);
-  } else {
-    const result = await completeStructured(ctx, userId, {
-      provider,
-      model: model!,
-      system: SYSTEM,
-      prompt: buildPrompt({
-        symbol,
-        name: quote.name,
-        quote,
-        dataSource: quote.source,
-        ind,
-        closes: bars.slice(-30).map((b) => ({ t: b.t, c: b.c })),
-        equity: account.equity,
-        cash: account.cash,
-        heldQty: held?.qty ?? 0,
-        avgCost: held?.avgCost ?? null,
-        maxPct: ctx.config.AI_MAX_POSITION_PCT,
-      }),
-      schema: SignalSchema,
-    });
-    output = result.data;
-    servedModel = result.model;
+    if (fallback) output = { ...output, rationale: `${fallback} ${output.rationale}` };
   }
 
   // Guardrails on whatever the model said. Only futures can be sold short.

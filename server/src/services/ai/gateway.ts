@@ -37,6 +37,39 @@ export function tryResolve(ctx: Ctx, userId: string, providerId: string): Resolv
   return null;
 }
 
+/**
+ * "Auto": the best AI model this user can reach right now, for the trading analyst and Autopilot.
+ * AI_DEFAULT_MODEL first, then the first connected provider in catalogue order (the user's own keys
+ * count, as do the server's). On the server's keys only models in AI_FREE_MODELS are picked, when it's
+ * set. Null means no AI is connected, and callers use the rule-based model.
+ */
+export function pickAuto(ctx: Ctx, userId: string): { provider: string; model: string } | null {
+  const usable = (providerId: string, model?: string) => {
+    const p = getProvider(providerId);
+    if (!p || p.kind === "demo") return null;
+    const r = tryResolve(ctx, userId, providerId);
+    if (!r) return null;
+    const free = ctx.config.freeModels;
+    if (r.source === "server" && free.size) {
+      const allowed = [...free].filter((m) => m.startsWith(`${providerId}:`)).map((m) => m.slice(providerId.length + 1));
+      const pick = model && allowed.includes(model) ? model : allowed[0];
+      return pick ? { provider: providerId, model: pick } : null;
+    }
+    const pick = model || p.models[0]?.id;
+    return pick ? { provider: providerId, model: pick } : null;
+  };
+  if (ctx.config.AI_DEFAULT_MODEL) {
+    const [p, ...rest] = ctx.config.AI_DEFAULT_MODEL.split(":");
+    const chosen = usable(p, rest.join(":"));
+    if (chosen) return chosen;
+  }
+  for (const p of PROVIDERS) {
+    const chosen = usable(p.id);
+    if (chosen) return chosen;
+  }
+  return null;
+}
+
 export function resolve(ctx: Ctx, userId: string, providerId: string): ResolvedProvider {
   const r = tryResolve(ctx, userId, providerId);
   if (!r) {

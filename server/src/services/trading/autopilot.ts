@@ -103,7 +103,8 @@ function row(ctx: Ctx, userId: string): SettingsRow {
     const defaultPosition = Math.min(5, Math.round(ctx.config.AI_MAX_POSITION_PCT * 100));
     run(
       ctx.db,
-      "INSERT INTO autopilot_settings (user_id, max_position_pct, interval_min, updated_at) VALUES (?, ?, ?, ?)",
+      // New settings start on "auto": the best connected AI model, or the rule-based model without one.
+      "INSERT INTO autopilot_settings (user_id, provider, max_position_pct, interval_min, updated_at) VALUES (?, 'auto', ?, ?, ?)",
       userId,
       defaultPosition,
       Math.max(30, ctx.config.AUTOPILOT_MIN_INTERVAL_MIN),
@@ -168,11 +169,12 @@ export function updateAutopilotSettings(ctx: Ctx, userId: string, patch: Autopil
 
   if (patch.mode) next.mode = patch.mode;
   if (patch.provider !== undefined) {
-    if (patch.provider !== "rules" && (!getProvider(patch.provider) || patch.provider === "demo")) {
-      throw badRequest("Pick the rule-based model or a connected AI provider");
+    const builtin = patch.provider === "rules" || patch.provider === "auto";
+    if (!builtin && (!getProvider(patch.provider) || patch.provider === "demo")) {
+      throw badRequest("Pick auto, the rule-based model or a connected AI provider");
     }
     next.provider = patch.provider;
-    next.model = patch.provider === "rules" ? null : (patch.model ?? getProvider(patch.provider)?.models[0]?.id ?? null);
+    next.model = builtin ? null : (patch.model ?? getProvider(patch.provider)?.models[0]?.id ?? null);
   } else if (patch.model !== undefined) next.model = patch.model;
   if (patch.symbols) {
     const symbols = [...new Set(patch.symbols.map(normalizeSymbol))];

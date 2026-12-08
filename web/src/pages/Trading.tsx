@@ -8,7 +8,7 @@ import { Delta, Empty, ErrorText, Field, Modal, StatusPill } from "../components
 import { num, pct, price, qty as fmtQty, timeAgo, usd } from "../format";
 import { assetClassOf, fmtPrice, MARKET_LABEL, sourceLabel, units } from "../markets";
 import { useAuth, useLoad, useToast } from "../state";
-import type { AssetClass, Bar, Instrument, Order, Position, Provider, Quote, Signal, TradingAccount, TradingSettings } from "../types";
+import type { AssetClass, AutoPick, Bar, Instrument, Order, Position, Provider, Quote, Signal, TradingAccount, TradingSettings } from "../types";
 
 export function TradingPage() {
   const toast = useToast();
@@ -683,8 +683,12 @@ function AnalystPanel({
   liveTradingNote: boolean;
 }) {
   const toast = useToast();
+  const { user } = useAuth();
   const providers = useLoad(() => api.get<{ providers: Provider[] }>("/api/ai/providers").then((r) => r.providers));
+  const analyst = useLoad(() => api.get<{ auto: AutoPick | null }>("/api/trading/analyst").then((r) => r.auto));
+  const auto = analyst.data;
   const options = [
+    { value: "auto", label: auto ? `Auto · ${auto.name} · ${auto.label}` : "Auto · rule-based until AI is on" },
     { value: "rules", label: "Rule-based (offline)" },
     ...(providers.data ?? [])
       .filter((p) => p.available && p.kind !== "demo")
@@ -697,9 +701,8 @@ function AnalystPanel({
   const [confirming, setConfirming] = useState(false);
 
   useEffect(() => {
-    if (!choice && providers.data) setChoice(options.find((o) => o.value.startsWith("anthropic:"))?.value ?? options[1]?.value ?? "rules");
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [providers.data]);
+    if (!choice && providers.data) setChoice("auto");
+  }, [providers.data, choice]);
 
   useEffect(() => {
     setSignal(null);
@@ -710,7 +713,7 @@ function AnalystPanel({
     setBusy(true);
     setError(null);
     try {
-      const [provider, ...rest] = (choice || "rules").split(":");
+      const [provider, ...rest] = (choice || "auto").split(":");
       const r = await api.post<{ signal: Signal }>("/api/trading/analyze", { symbol, provider, model: rest.join(":") || undefined });
       setSignal(r.signal);
       onAnalyzed();
@@ -725,8 +728,21 @@ function AnalystPanel({
     <div className="card">
       <div className="card-head">
         <h2><Icon.Sparkle size={16} /> AI analyst</h2>
+        {!analyst.loading && !analyst.error && <span className={`pill ${auto ? "good" : ""}`}>{auto ? "AI online" : "AI offline"}</span>}
       </div>
       <div className="stack">
+        {!analyst.loading && !analyst.error && (
+          <p className="faint small" style={{ margin: 0 }}>
+            {auto ? (
+              <>Auto uses {auto.name} ({auto.label}), and the rule-based model if it can't answer.</>
+            ) : (
+              <>
+                No AI is connected, so the analyst uses the rule-based model.{" "}
+                {user?.role === "admin" ? <Link to="/app/admin#ai-for-everyone">Turn on AI for everyone</Link> : <Link to="/app/settings#ai-keys">Add your own AI key</Link>}
+              </>
+            )}
+          </p>
+        )}
         <div className="row wrap">
           <select className="input grow" style={{ height: 38 }} value={choice} onChange={(e) => setChoice(e.target.value)} aria-label="Analyst model">
             {options.map((o) => (

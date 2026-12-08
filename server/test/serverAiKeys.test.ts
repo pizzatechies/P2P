@@ -73,3 +73,60 @@ describe("AI for everyone (keys set by an admin in the app)", () => {
     expect(mine.find((p) => p.id === "anthropic")?.freeTier).toBeNull();
   });
 });
+
+/** Answers Groq chat completions with a fixed trading view, or fails every request when `down`. */
+function fakeGroqChat(down = false) {
+  const real = globalThis.fetch;
+  const calls: { model: string }[] = [];
+  vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+    const url = String(input instanceof Request ? input.url : input);
+    if (!url.startsWith("https://api.groq.com/")) return real(input, init);
+    if (down) return new Response(JSON.stringify({ error: { message: "Service unavailable" } }), { status: 503, headers: { "Content-Type": "application/json" } });
+    const body = JSON.parse(String(init?.body ?? "{}")) as { model: string };
+    calls.push({ model: body.model });
+    const view = { action: "hold", confidence: 0.55, position_pct: 0, stop_loss: null, take_profit: null, horizon: "weeks", rationale: "Momentum is flat and the trend is unclear.", risks: ["Earnings", "Rates"] };
+    return new Response(JSON.stringify({ model: body.model, choices: [{ message: { content: JSON.stringify(view) } }], usage: { prompt_tokens: 10, completion_tokens: 20 } }), { headers: { "Content-Type": "application/json" } });
+  });
+  return calls;
+}
+
+describe("the AI analyst's auto choice", () => {
+  it("uses the rule-based model until an AI provider is connected", async () => {
+    const env = makeApp();
+    const T = api((await signup(env.app, "trader")).agent);
+    expect((await T.get("/api/trading/analyst")).body.auto).toBeNull();
+    const res = await T.post("/api/trading/analyze", { symbol: "NVDA" });
+    expect(res.status).toBe(201);
+    expect(res.body.signal.provider).toBe("rules");
+  });
+
+  it("goes online with the server's free key, and falls back to the rules if the AI fails", async () => {
+    const env = makeApp({ GROQ_API_KEY: "gsk_server_key_123456" });
+    const T = api((await signup(env.app, "trader")).agent);
+    expect((await T.get("/api/trading/analyst")).body.auto).toMatchObject({ provider: "groq", model: "openai/gpt-oss-120b", name: "Groq" });
+
+    const calls = fakeGroqChat();
+    const online = await T.post("/api/trading/analyze", { symbol: "NVDA", provider: "auto" });
+    expect(online.status).toBe(201);
+    expect(online.body.signal).toMatchObject({ provider: "groq", action: "hold" });
+    expect(calls).toEqual([{ model: "openai/gpt-oss-120b" }]);
+    expect((await T.get("/api/ai/providers")).body.freeAllowance.used).toBe(1);
+
+    vi.restoreAllMocks();
+    fakeGroqChat(true);
+    const fallback = await T.post("/api/trading/analyze", { symbol: "NVDA" });
+    expect(fallback.status).toBe(201);
+    expect(fallback.body.signal.provider).toBe("rules");
+    expect(fallback.body.signal.rationale).toContain("Groq wasn't available");
+    // Picking Groq by name reports the failure instead.
+    expect((await T.post("/api/trading/analyze", { symbol: "NVDA", provider: "groq" })).status).toBeGreaterThanOrEqual(400);
+  });
+
+  it("starts new Autopilot settings on auto and accepts it as a choice", async () => {
+    const env = makeApp();
+    const T = api((await signup(env.app, "pilot")).agent);
+    expect((await T.get("/api/trading/autopilot")).body.settings).toMatchObject({ provider: "auto", model: null });
+    expect((await T.put("/api/trading/autopilot", { provider: "rules" })).body.settings.provider).toBe("rules");
+    expect((await T.put("/api/trading/autopilot", { provider: "auto" })).body.settings).toMatchObject({ provider: "auto", model: null });
+  });
+});

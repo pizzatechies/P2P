@@ -8,6 +8,8 @@ import { requireAuth, requireRecentAuth } from "../middleware/auth.js";
 import { assertRecentAuth } from "../services/security.js";
 import { assertLiveApproved, saveApplication, submitApplication, upgradeOverview } from "../services/upgrade.js";
 import { deleteUserKey, saveUserKey } from "../services/keys.js";
+import { pickAuto } from "../services/ai/gateway.js";
+import { getProvider } from "../services/ai/providers.js";
 import { analyze, getSignal, listSignals } from "../services/trading/analyst.js";
 import {
   autopilotStatus,
@@ -287,6 +289,13 @@ export function tradingRoutes(ctx: Ctx) {
   r.post("/orders/:id/cancel", async (req, res) => {
     const { broker } = brokerFor(ctx, req.user!.id);
     res.json({ order: await broker.cancelOrder(req.params.id) });
+  });
+
+  // What "auto" uses right now for this user: the best connected AI model, or null for the rule-based model.
+  r.get("/analyst", (req, res) => {
+    const auto = pickAuto(ctx, req.user!.id);
+    const p = auto ? getProvider(auto.provider) : null;
+    res.json({ auto: auto && p ? { ...auto, name: p.name, label: p.models.find((m) => m.id === auto.model)?.label ?? auto.model } : null });
   });
 
   r.post("/analyze", aiLimiter, async (req, res) => {

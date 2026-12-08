@@ -58,6 +58,7 @@ export function AutopilotPanel({ onTraded }: { onTraded: () => void }) {
   }, []);
 
   const models = [
+    { value: "auto", label: "Auto: best connected AI, else rule-based" },
     { value: "rules", label: "Rule-based (offline, free)" },
     ...(providers.data ?? [])
       .filter((p) => p.available && p.kind !== "demo")
@@ -65,11 +66,12 @@ export function AutopilotPanel({ onTraded }: { onTraded: () => void }) {
   ];
 
   function payload(d: AutopilotSettings) {
-    const [provider, ...rest] = (d.provider === "rules" ? "rules" : `${d.provider}:${d.model ?? ""}`).split(":");
+    const builtin = d.provider === "rules" || d.provider === "auto";
+    const [provider, ...rest] = (builtin ? d.provider : `${d.provider}:${d.model ?? ""}`).split(":");
     return {
       mode: d.mode,
       provider,
-      model: provider === "rules" ? null : rest.join(":") || null,
+      model: builtin ? null : rest.join(":") || null,
       symbols: symbolsText.split(/[\s,]+/).map((s) => s.trim().toUpperCase()).filter(Boolean),
       intervalMin: d.intervalMin,
       maxPositionPct: d.maxPositionPct,
@@ -201,9 +203,9 @@ export function AutopilotPanel({ onTraded }: { onTraded: () => void }) {
           </div>
           <div className="grid grid-3">
             <Field label="AI model">
-              <select className="input" value={draft.provider === "rules" ? "rules" : `${draft.provider}:${draft.model ?? ""}`} onChange={(e) => {
+              <select className="input" value={draft.provider === "rules" || draft.provider === "auto" ? draft.provider : `${draft.provider}:${draft.model ?? ""}`} onChange={(e) => {
                 const [p, ...m] = e.target.value.split(":");
-                setDraft({ ...draft, provider: p, model: p === "rules" ? null : m.join(":") });
+                setDraft({ ...draft, provider: p, model: p === "rules" || p === "auto" ? null : m.join(":") });
               }}>
                 {models.map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}
               </select>

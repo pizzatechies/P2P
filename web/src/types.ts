@@ -107,6 +107,14 @@ export interface Provider {
   free?: boolean;
 }
 
+/** What the analyst's "auto" choice uses right now. */
+export interface AutoPick {
+  provider: string;
+  model: string;
+  name: string;
+  label: string;
+}
+
 export interface FreeAllowance {
   limit: number | null;
   used: number;
