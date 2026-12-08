@@ -734,7 +734,7 @@ function AnalystPanel({
         {!analyst.loading && !analyst.error && (
           <p className="faint small" style={{ margin: 0 }}>
             {auto ? (
-              <>Auto uses {auto.name} ({auto.label}), and the rule-based model if it can't answer.</>
+              <>Auto uses {auto.name} · {auto.label}. If it can't answer, the rule-based model does.</>
             ) : (
               <>
                 No AI is connected, so the analyst uses the rule-based model.{" "}
